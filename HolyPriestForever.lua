@@ -1134,67 +1134,88 @@ function ns.DrawMapRoute(quest)
     local canvas = map and map.GetCanvas and map:GetCanvas()
     local mapID = map and map.GetMapID and map:GetMapID()
     if not place or not canvas or type(mapID) ~= "number" or not (C_Map and C_Map.GetPlayerMapPosition) then return end
-    local function project(sourceMap, x, y)
-        if sourceMap == mapID then return x, y end
-        -- Parent-map rectangles are the most reliable way to place a zone or
-        -- city on a continent map in the Forever client.
-        if C_Map.GetMapRectOnMap then
-            local minX, maxX, minY, maxY = C_Map.GetMapRectOnMap(sourceMap, mapID)
-            -- A map that is not inside this one comes back as an empty rectangle (all zeros).
-            if type(minX) == "number" and type(maxX) == "number"
-                and type(minY) == "number" and type(maxY) == "number" and maxX > minX and maxY > minY then
-                return minX + (maxX - minX) * x, minY + (maxY - minY) * y
+    -- One model for every map: the leg runs in world yards from you to the destination,
+    -- is placed on the shown map through the map's world corners (WoW maps are linear in
+    -- world space), and is clipped to the map's edges. A zone, a city, its continent or a
+    -- zone you are not in all use the same path, so the line cannot drift or vanish
+    -- between zoom levels. Nothing is drawn only when the leg does not cross the shown map.
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+    if info and type(info.mapType) == "number" and info.mapType <= 1 then return end  -- whole-world maps
+    local topLeft, bottomRight = ns.WorldPosition(mapID, 0, 0), ns.WorldPosition(mapID, 1, 1)
+    local playerMap = public(C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
+    local function playerWorld()
+        -- Walk up from your map: some city districts have no world mapping of their own.
+        local id = playerMap
+        for _ = 1, 5 do
+            if type(id) ~= "number" or id <= 0 then return end
+            local point = public(C_Map.GetPlayerMapPosition(id, "player"))
+            local x, y = point and public(point.x), point and public(point.y)
+            local world = validPosition(x, y) and ns.WorldPosition(id, x, y)
+            if world then return world end
+            local parent = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+            id = parent and parent.parentMapID
+        end
+    end
+    local function onShownMap(world)
+        if not (world and topLeft and bottomRight and world.continent == topLeft.continent) then return end
+        local spanX, spanY = bottomRight.y - topLeft.y, bottomRight.x - topLeft.x
+        if math.abs(spanX) < .01 or math.abs(spanY) < .01 then return end
+        -- World X runs north and world Y runs west; map X runs east and map Y south.
+        return (world.y - topLeft.y) / spanX, (world.x - topLeft.x) / spanY
+    end
+    -- Your own spot on the shown map, when WoW gives it, matches the player arrow exactly.
+    local startX, startY
+    local shown = public(C_Map.GetPlayerMapPosition(mapID, "player"))
+    if shown and validPosition(public(shown.x), public(shown.y)) then
+        startX, startY = public(shown.x), public(shown.y)
+    else
+        startX, startY = onShownMap(playerWorld())
+    end
+    local destinationX, destinationY
+    if place.mapID == mapID and validPosition(place.x, place.y) then
+        destinationX, destinationY = place.x, place.y
+    else
+        destinationX, destinationY = onShownMap(ns.WorldPosition(place.mapID, place.x, place.y))
+    end
+    if type(startX) ~= "number" or type(destinationX) ~= "number" then return end
+    -- Clip the leg to the map (Liang-Barsky). A clipped end runs to the map's edge.
+    local dx0, dy0 = destinationX - startX, destinationY - startY
+    local first, last = 0, 1
+    for _, edge in ipairs({ { -dx0, startX }, { dx0, 1 - startX }, { -dy0, startY }, { dy0, 1 - startY } }) do
+        local p, q = edge[1], edge[2]
+        if p == 0 then
+            if q < 0 then return end
+        else
+            local r = q / p
+            if p < 0 then
+                if r > last then return end
+                if r > first then first = r end
+            elseif r < first then
+                return
+            elseif r < last then
+                last = r
             end
         end
-        if not (UiMapPoint and UiMapPoint.CreateFromCoordinates and C_Map.GetWorldPosFromMapPos
-            and C_Map.GetMapPosFromWorldPos) then return end
-        local ok, continentID, worldPoint = pcall(C_Map.GetWorldPosFromMapPos, sourceMap,
-            UiMapPoint.CreateFromCoordinates(sourceMap, x, y))
-        if not ok or not continentID or not worldPoint then return end
-        -- The API returns (uiMapID, mapPosition); retain the second value.
-        local _, projected = C_Map.GetMapPosFromWorldPos(continentID, worldPoint, mapID)
-        return projected and projected.x, projected and projected.y
     end
-    local playerMap = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or mapID
-    local point = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
-    -- Ask for the player on the shown map first, as WoW's own map does: a city such as
-    -- Ironforge has no world mapping, so projecting from it onto its zone fails.
-    local startX, startY
-    local shown = playerMap ~= mapID and C_Map.GetPlayerMapPosition(mapID, "player")
-    if shown and validPosition(shown.x, shown.y) then startX, startY = shown.x, shown.y end
-    if point and not validPosition(startX, startY) then startX, startY = project(playerMap, point.x, point.y) end
-    local destinationX, destinationY = project(place.mapID, place.x, place.y)
-    -- WoW gives no position for a point outside the shown map. Place it relative
-    -- to the player from world coordinates and the map's size in yards instead.
-    if type(destinationX) ~= "number" and validPosition(startX, startY) and point and C_Map.GetMapWorldSize then
-        local here = ns.WorldPosition(playerMap, point.x, point.y)
-        local there = ns.WorldPosition(place.mapID, place.x, place.y)
-        local ok, mapWidth, mapHeight = pcall(C_Map.GetMapWorldSize, mapID)
-        if here and there and here.continent == there.continent and ok
-            and type(mapWidth) == "number" and mapWidth > 0 and type(mapHeight) == "number" and mapHeight > 0 then
-            -- World X runs north and world Y runs west; map X runs east and map Y south.
-            destinationX = startX - (there.y - here.y) / mapWidth
-            destinationY = startY - (there.x - here.x) / mapHeight
-        end
-    end
-    -- A destination off this map (another zone): run the line to the map's edge
-    -- in its direction, so the map still shows which way to leave.
-    local offMap = false
-    if validPosition(startX, startY) and type(destinationX) == "number" and type(destinationY) == "number"
-        and not validPosition(destinationX, destinationY) then
-        offMap = true
-        local dx, dy, t = destinationX - startX, destinationY - startY, 1
-        if dx > 0 then t = math.min(t, (1 - startX) / dx) elseif dx < 0 then t = math.min(t, -startX / dx) end
-        if dy > 0 then t = math.min(t, (1 - startY) / dy) elseif dy < 0 then t = math.min(t, -startY / dy) end
-        destinationX, destinationY = startX + dx * t, startY + dy * t
-    end
+    local startClipped, offMap = first > 0, last < 1
+    startX, startY, destinationX, destinationY =
+        startX + dx0 * first, startY + dy0 * first, startX + dx0 * last, startY + dy0 * last
     local width, height = canvas:GetSize()
-    if not validPosition(startX, startY) or not validPosition(destinationX, destinationY)
-        or type(width) ~= "number" or type(height) ~= "number" or width <= 0 or height <= 0 then return end
+    if type(width) ~= "number" or type(height) ~= "number" or width <= 0 or height <= 0 then return end
     local routeFrame = HolyPriestForeverMapRouteFrame
-    if not routeFrame or routeFrame:GetParent() ~= canvas then
-        routeFrame = CreateFrame("Frame", nil, canvas)
+    if not routeFrame or routeFrame.canvas ~= canvas then
+        -- Drawn inside a clipping frame over the map's visible area, so dots never spill
+        -- onto the quest list or past the map border when the map is zoomed in.
+        local container = map.ScrollContainer
+        local clip
+        if container and container.SetClipsChildren then
+            clip = CreateFrame("Frame", nil, container)
+            clip:SetAllPoints(container)
+            clip:SetClipsChildren(true)
+        end
+        routeFrame = CreateFrame("Frame", nil, clip or canvas)
         routeFrame:SetAllPoints(canvas)
+        routeFrame.canvas, routeFrame.clip = canvas, clip
         -- The route is a dotted trail of small gold dots with a dark edge.
         -- Plain axis-aligned textures always render on this client's map canvas;
         -- line regions and rotated stretched textures did not.
@@ -1224,8 +1245,10 @@ function ns.DrawMapRoute(quest)
     end
     -- Zone maps draw their terrain on raised levels, so the route sits high to stay
     -- visible; it stops short of the player arrow and the end pin instead of covering them.
-    routeFrame:SetFrameStrata(canvas:GetFrameStrata())
-    routeFrame:SetFrameLevel(math.min(9000, canvas:GetFrameLevel() + 3000))
+    for _, layer in ipairs({ routeFrame, routeFrame.clip }) do
+        layer:SetFrameStrata(canvas:GetFrameStrata())
+        layer:SetFrameLevel(math.min(9000, canvas:GetFrameLevel() + 3000))
+    end
     -- Lift the player arrow (and party dots) above the dotted trail so the trail runs under it.
     if WorldMapFrame and WorldMapFrame.EnumeratePinsByTemplate then
         for _, template in ipairs({ "GroupMembersPinTemplate", "WorldMap_GroupMembersPinTemplate" }) do
@@ -1247,7 +1270,7 @@ function ns.DrawMapRoute(quest)
     local length = math.sqrt(dx * dx + dy * dy)
     -- Leave the player arrow and the end pin uncovered.
     local unit = 1 / math.max(.1, canvas:GetScale())
-    local skipStart, skipEnd = 10 * unit, offMap and 0 or 11 * unit
+    local skipStart, skipEnd = startClipped and 0 or 10 * unit, offMap and 0 or 11 * unit
     if length <= skipStart + skipEnd + 4 * unit then return end
     local trim = skipStart / length
     sourceX, sourceY = sourceX + dx * trim, sourceY + dy * trim
