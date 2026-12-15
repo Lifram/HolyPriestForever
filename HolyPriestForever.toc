@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Holy Priest Planner
+## Notes: Leveling, profession and quest guidance for WoW: Forever.
+## Version: 2.28.0
+## IconTexture: Interface\AddOns\HolyPriestForever\PriestIcon
+## SavedVariablesPerCharacter: HolyPriestForeverStyle, HolyPriestForeverPinned, HolyPriestForeverWaypoint, HolyPriestForeverPinnedQuestID, HolyPriestForeverRumors, HolyPriestForeverLastBlockedAction, HolyPriestForeverReadTalent, HolyPriestForeverAutoTrack, HolyPriestForeverQuestDataSeen
+
+Route.lua
+Companion.lua
+QuestPickupData.lua
+DungeonQuestData.lua
+QuestDiscovery.lua
+Brain.lua
+Talents.lua
+RotationReview.lua
+HolyPriestForever.lua
+
+
+
+

@@ -1,0 +1,337 @@
+local _, ns = ...
+local UNKNOWN_COMPLETION = {}
+
+local function public(value)
+    if not (issecretvalue and issecretvalue(value)) then return value end
+end
+
+local function read(api, ...)
+    if not api then return nil end
+    local ok, value = pcall(api, ...)
+    if ok then return public(value) end
+end
+
+-- Profession rank, or nil when the game does not report it.
+local function skillRank(skill)
+    local info = C_SkillInfo and read(C_SkillInfo.GetSkillLineInfoByID, skill)
+    local rank = type(info) == "table" and public(info.rank)
+    if type(rank) == "number" then return rank end
+end
+
+-- Reputation in points from Neutral (QuestieDB's scale), or nil when unreadable.
+local function reputation(faction)
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local info = read(C_Reputation.GetFactionDataByID, faction)
+        local value = type(info) == "table" and public(info.currentStanding)
+        if type(value) == "number" then return value end
+    end
+    if GetFactionInfoByID then
+        local ok, _, _, _, _, _, value = pcall(GetFactionInfoByID, faction)
+        value = ok and public(value)
+        if type(value) == "number" then return value end
+    end
+end
+
+local function knowsSpell(spell)
+    for _, api in ipairs({ IsPlayerSpell, IsSpellKnown }) do
+        if read(api, spell) == true then return true end
+    end
+    return false
+end
+
+local function pickupRequirements(data, isComplete)
+    local questLog = C_QuestLog
+    local function active(id) return read(questLog.IsOnQuest, id) == true end
+    local function prerequisites(group, alternatives)
+        for _, id in ipairs(group) do if isComplete(id) ~= true then return false end end
+        for _, id in ipairs(alternatives) do if isComplete(id) == true then return true end end
+        return #alternatives == 0
+    end
+    -- Further QuestieDB requirements. Anything the game cannot confirm keeps the quest out.
+    local function extraRequirements(extra)
+        if not extra then return true end
+        for _, id in ipairs(extra.x or {}) do
+            if active(id) or isComplete(id) == true then return false end
+        end
+        if extra.b and (active(extra.b) or isComplete(extra.b) == true) then return false end
+        if extra.p and not active(extra.p) then return false end
+        if extra.u and isComplete(extra.u) == true then return false end
+        if extra.w and not (active(extra.w) or isComplete(extra.w) == true) then return false end
+        if extra.d and active(extra.d) then return false end
+        if extra.s then
+            local rank = skillRank(extra.s[1])
+            if not rank or rank < extra.s[2] then return false end
+        end
+        if extra.rn then
+            local value = reputation(extra.rn[1])
+            if not value or value < extra.rn[2] then return false end
+        end
+        if extra.rx then
+            local value = reputation(extra.rx[1])
+            if not value or value > extra.rx[2] then return false end
+        end
+        if extra.sp and not knowsSpell(extra.sp) then return false end
+        if extra.nsp and knowsSpell(extra.nsp) then return false end
+        return true
+    end
+    local race = UnitRace and public(select(3, UnitRace("player")))
+    -- Forever's own races sit above the classic IDs (bits 33 and 34 in QuestieDB's faction masks),
+    -- so do not cap the race ID at the classic eleven.
+    local raceBit = type(race) == "number" and race > 0 and race <= 53 and 2 ^ (race - 1)
+    local faction = data.faction == "Alliance" and "A" or data.faction == "Horde" and "H"
+    return function(row, maxQuestLevel)
+        local _, _, level, min, _, side, _, _, races, group, single, nextQuest, max, extra = unpack(row)
+        return level >= data.level - 5 and level <= data.level + maxQuestLevel
+            and data.level >= min and (max == 0 or data.level <= max)
+            and (side == "AH" or side == faction) and (races == 0 or raceBit and math.floor(races / raceBit) % 2 == 1)
+            and prerequisites(group, single)
+            and (nextQuest == 0 or nextQuest > 0 and read(questLog.IsOnQuest, nextQuest) == false
+                and isComplete(nextQuest) == false)
+            and extraRequirements(extra)
+    end
+end
+
+local function findPickup(data)
+    local best, bestScore
+    local questLog = C_QuestLog
+    local completion, namedOffers = {}, {}
+    local function isComplete(id)
+        local state = completion[id]
+        if state == nil then
+            state = read(questLog.IsQuestFlaggedCompleted, id)
+            if type(state) ~= "boolean" then state = UNKNOWN_COMPLETION end
+            completion[id] = state
+        end
+        return state
+    end
+    local function eligible(id)
+        return not (data.skipped and data.skipped[id] == "pickup")
+            and read(questLog.IsOnQuest, id) == false and isComplete(id) == false
+            and read(questLog.IsQuestTrivial, id) ~= true
+    end
+    local function consider(id, title, level, x, y, starter)
+        if level and (level < data.level - 5 or level > data.level + 2) then return end
+        if starter and starter ~= "" then
+            namedOffers[id] = { id = id, title = title, starter = starter, x = x, y = y }
+        end
+        local dx, dy = x - data.x, y - data.y
+        local score = math.sqrt(dx * dx + dy * dy) + (level and math.abs(level - data.level) * .04 or 0)
+        if not bestScore or score < bestScore or score == bestScore and id < best.id then
+            bestScore = score
+            best = { id = id, title = title, level = level, pickup = true, starter = starter,
+                location = { mapID = data.mapID, name = data.zone, x = x, y = y } }
+        end
+    end
+    local offers = C_QuestLine and C_QuestLine.GetAvailableQuestLines
+        and read(C_QuestLine.GetAvailableQuestLines, data.mapID)
+    for _, entry in ipairs(type(offers) == "table" and offers or {}) do
+        local offer = public(entry)
+        if offer and public(offer.isQuestStart) then
+            local id, title = public(offer.questID), public(offer.questName)
+            local x, y = public(offer.x), public(offer.y)
+            if type(id) == "number" and type(title) == "string" and title ~= ""
+                and type(x) == "number" and x >= 0 and x <= 1
+                and type(y) == "number" and y >= 0 and y <= 1 and eligible(id) then
+                local level = read(questLog.GetQuestDifficultyLevel, id)
+                if type(level) ~= "number" or level <= 0 then level = nil end
+                consider(id, title, level, x, y)
+            end
+        end
+    end
+    -- QuestPickupData is a reference catalogue for checklists. It is not
+    -- evidence that an NPC currently offers a quest on this character.
+    -- Route suggestions must be limited to quest offers WoW exposes live.
+    local giver = best and namedOffers[best.id]
+    if giver and math.abs(best.location.x - giver.x) <= .002 and math.abs(best.location.y - giver.y) <= .002 then
+        best.starter = giver.starter
+        local pickups = {}
+        for _, offer in pairs(namedOffers) do
+            if offer.starter == giver.starter and offer.x == giver.x and offer.y == giver.y then
+                pickups[#pickups + 1] = offer
+            end
+        end
+        if #pickups > 1 then
+            table.sort(pickups, function(a, b) return a.id < b.id end)
+            best.pickups = pickups
+        end
+    end
+    return best, bestScore
+end
+
+-- Returns the pickup and its score (map distance plus level difference; lower is better).
+function ns.FindNearbyPickup(data)
+    if not (data.mapID and data.x and data.y
+        and C_QuestLog and C_QuestLog.IsOnQuest and C_QuestLog.IsQuestFlaggedCompleted)
+        or (InCombatLockdown and InCombatLockdown()) then return nil end
+    local ok, pickup, score = pcall(findPickup, data)
+    if ok and pickup then return pickup, score end
+end
+
+local dungeonOffers
+local function indexDungeonOffers()
+    local offers = {}
+    for _, quests in pairs(ns.DungeonQuests) do
+        for _, quest in ipairs(quests) do offers[quest[1]] = {} end
+    end
+    for mapID, rows in pairs(ns.QuestPickups) do
+        for _, row in ipairs(rows) do
+            local questOffers = offers[row[1]]
+            if questOffers then questOffers[#questOffers + 1] = { mapID = mapID, row = row } end
+        end
+    end
+    return offers
+end
+
+-- Group-finder level ranges and the zone map of each entrance (from the Lodestar add-on,
+-- MIT, (c) 2026 Ludovico Cellentani). { min, max, zone uiMapID }
+ns.DungeonLevels = {
+    ["Ragefire Chasm"] = {13, 18, 1454}, ["Hall of Thanes"] = {13, 20, 1455},
+    ["Wailing Caverns"] = {15, 24, 1413}, ["Ruins of Lordaeron"] = {15, 22, 1458},
+    ["The Deadmines"] = {17, 26, 1436}, ["Shadowfang Keep"] = {20, 30, 1421},
+    ["Blackfathom Deeps"] = {24, 32, 1440}, ["The Stockade"] = {24, 32, 1453},
+    ["Excavation Site: Wetlands"] = {26, 33, 1437}, ["City of Dalaran"] = {28, 35, 1416},
+    ["Gnomeregan"] = {29, 38, 1426}, ["Razorfen Kraul"] = {29, 38, 1413},
+    ["Scarlet Monastery"] = {30, 46, 1420}, ["The Drowned City"] = {35, 42, 1434},
+    ["Razorfen Downs"] = {37, 46, 1413}, ["Krol'dok Stronghold"] = {40, 47, 2548},
+    ["Uldaman"] = {41, 51, 1418}, ["Zul'Farrak"] = {44, 54, 1446},
+    ["Maraudon"] = {46, 55, 1443}, ["Alcaz Prison"] = {48, 55, 1445},
+    ["Sunken Temple"] = {50, 60, 1435}, ["Blackrock Depths"] = {52, 60, 1428},
+    ["Dire Maul"] = {54, 60, 1444}, ["Blackrock Spire"] = {55, 60, 1428},
+    ["Blackmaw Hold"] = {55, 60, 1447}, ["Scholomance"] = {58, 60, 1422},
+    ["Stratholme"] = {58, 60, 1423}, ["The Shaper's Terrace"] = {58, 60, 1449},
+}
+
+local questTitles
+local function questTitle(id)
+    if not questTitles then
+        questTitles = {}
+        for _, rows in pairs(ns.QuestPickups) do
+            for _, row in ipairs(rows) do questTitles[row[1]] = row[2] end
+        end
+        for _, quests in pairs(ns.DungeonQuests) do
+            for _, quest in ipairs(quests) do questTitles[quest[1]] = questTitles[quest[1]] or quest[2] end
+        end
+    end
+    local title = questTitles[id]
+    if not title and C_QuestLog and C_QuestLog.GetTitleForQuestID then
+        title = read(C_QuestLog.GetTitleForQuestID, id)
+    end
+    return type(title) == "string" and title ~= "" and title or ("quest " .. id)
+end
+
+local function mapName(mapID)
+    local info = mapID and C_Map and read(C_Map.GetMapInfo, mapID)
+    local name = info and public(info.name)
+    return type(name) == "string" and name ~= "" and name or nil
+end
+
+-- Per dungeon: quests ready to hand in, in the log, to pick up (navigable), locked behind
+-- another quest or a level, and done. Sorted so the dungeons that matter now come first.
+function ns.ReadDungeonChecklist(data)
+    local log = C_QuestLog
+    if not log or not log.IsOnQuest or (InCombatLockdown and InCombatLockdown()) then return nil end
+    dungeonOffers = dungeonOffers or indexDungeonOffers()
+    local cache = {}
+    local function completed(id)
+        if cache[id] == nil then cache[id] = read(log.IsQuestFlaggedCompleted, id) == true end
+        return cache[id]
+    end
+    local meetsRequirements = pickupRequirements(data, completed)
+    local race = UnitRace and public(select(3, UnitRace("player")))
+    local raceBit = type(race) == "number" and race > 0 and race <= 53 and 2 ^ (race - 1)
+    local faction = data.faction == "Alliance" and "A" or data.faction == "Horde" and "H"
+    local function forMe(row)
+        local side, races = row[6], row[9]
+        return (side == "AH" or side == faction) and (races == 0 or raceBit and math.floor(races / raceBit) % 2 == 1)
+    end
+    local function missing(row)
+        local need = {}
+        for _, id in ipairs(row[10]) do if not completed(id) then need[#need + 1] = questTitle(id) end end
+        local alternatives, anyDone = row[11], false
+        for _, id in ipairs(alternatives) do if completed(id) then anyDone = true end end
+        if #alternatives > 0 and not anyDone then need[#need + 1] = questTitle(alternatives[1]) end
+        return need
+    end
+    local result = {}
+    for name, quests in pairs(ns.DungeonQuests) do
+        local levels = ns.DungeonLevels[name]
+        local area = ns.DungeonAreas and ns.DungeonAreas[name]
+        local areaName = area and C_Map and read(C_Map.GetAreaInfo, area)
+        local dungeon = {
+            key = name, name = type(areaName) == "string" and areaName ~= "" and areaName or name,
+            min = levels and levels[1], max = levels and levels[2], zone = levels and mapName(levels[3]),
+            ready = {}, active = {}, pickups = {}, locked = {}, completed = {},
+        }
+        for _, quest in ipairs(quests) do
+            local id, title, supportsPickup = unpack(quest)
+            local active = read(log.IsOnQuest, id)
+            if active == true then
+                local status = read(log.IsComplete, id) == true and dungeon.ready or dungeon.active
+                status[#status + 1] = title
+            elseif active == false and completed(id) then
+                dungeon.completed[#dungeon.completed + 1] = title
+            elseif active == false and supportsPickup and read(log.IsQuestTrivial, id) ~= true then
+                local best, lockedBy
+                for _, offer in ipairs(dungeonOffers[id] or {}) do
+                    local row = offer.row
+                    if forMe(row) then
+                        if meetsRequirements(row, 60) then
+                            if not best or offer.mapID == data.mapID and best.mapID ~= data.mapID
+                                or best.mapID ~= data.mapID and offer.mapID < best.mapID then
+                                best = offer
+                            end
+                        elseif not lockedBy then
+                            local need = missing(row)
+                            if #need > 0 then
+                                lockedBy = "after " .. table.concat(need, ", ")
+                            elseif data.level < row[4] then
+                                lockedBy = "from level " .. row[4]
+                            end
+                        end
+                    end
+                end
+                if best then
+                    local row = best.row
+                    local zone = mapName(best.mapID)
+                    dungeon.pickups[#dungeon.pickups + 1] = {
+                        title = title, giver = row[5], zone = zone, x = row[7], y = row[8],
+                        quest = { id = id, title = title, level = row[3], pickup = true,
+                            location = { mapID = best.mapID, name = zone or "", x = row[7], y = row[8] } },
+                    }
+                elseif lockedBy then
+                    dungeon.locked[#dungeon.locked + 1] = title .. " (" .. lockedBy .. ")"
+                end
+            end
+        end
+        -- Givers in the zone you are in come first, so Navigate starts with the nearest one.
+        table.sort(dungeon.pickups, function(a, b)
+            local here, there = a.quest.location.mapID == data.mapID, b.quest.location.mapID == data.mapID
+            if here ~= there then return here end
+            return a.title < b.title
+        end)
+        dungeon.inLog = #dungeon.ready + #dungeon.active
+        local open = dungeon.inLog + #dungeon.pickups + #dungeon.locked
+        -- Keep dungeons near your level, plus any you already hold quests for.
+        dungeon.fits = dungeon.min and data.level >= dungeon.min - 3 and data.level <= dungeon.max
+        local soon = not dungeon.min or data.level >= dungeon.min - 8 and data.level <= dungeon.max + 2
+        if dungeon.inLog > 0 or (soon and open > 0) then result[#result + 1] = dungeon end
+    end
+    table.sort(result, function(a, b)
+        local function rank(d) return d.inLog > 0 and 0 or d.fits and 1 or 2 end
+        if rank(a) ~= rank(b) then return rank(a) < rank(b) end
+        if (a.min or 99) ~= (b.min or 99) then return (a.min or 99) < (b.min or 99) end
+        return a.name < b.name
+    end)
+    return result
+end
+
+-- What the add-on knows about its quest data. The data ships inside the add-on, so
+-- a newer QuestieDB reaches players as an ordinary add-on update. Returns title, detail.
+function ns.QuestDataStatus()
+    local info = ns.QuestDataInfo
+    if not info then return "Version unknown", "Reinstall or update the add-on to restore its quest data." end
+    local detail = "Included with this version of the add-on"
+        .. (info.updated and (" (built " .. info.updated .. ")") or "") .. "."
+        .. "\nNewer quest data arrives with add-on updates, through the app you installed it with."
+    return "QuestieDB " .. info.version, detail
+end

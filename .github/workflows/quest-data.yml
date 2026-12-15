@@ -1,0 +1,55 @@
+# Once a day: if QuestieDB has a newer release, rebuild the quest data, raise the
+# add-on version, and publish it. Players get it as a normal add-on update.
+name: Quest data
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rebuild quest data if QuestieDB has a new release
+        id: data
+        run: |
+          set -euo pipefail
+          version() { head -n 1 QuestPickupData.lua | sed -n 's/.*QuestieDB \([^ ]*\) Forever.*/\1/p'; }
+          before=$(version)
+          python -I Tools/update_quest_data.py
+          after=$(version)
+          echo "QuestieDB $before -> $after"
+          if [ -n "$after" ] && [ "$before" != "$after" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "questiedb=$after" >> "$GITHUB_OUTPUT"
+          else
+            git checkout -- .   # an unchanged check leaves nothing to publish
+          fi
+      - name: Raise the add-on version, commit and tag
+        if: steps.data.outputs.changed == 'true'
+        id: tag
+        run: |
+          set -euo pipefail
+          toc=HolyPriestForever.toc
+          current=$(sed -n 's/^## Version: \([0-9.]*\).*/\1/p' "$toc")
+          next=$(echo "$current" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')
+          sed -i "s/^## Version: .*/## Version: $next/" "$toc"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Quest data: QuestieDB ${{ steps.data.outputs.questiedb }}"
+          git tag -a "v$next" -m "Quest data updated to QuestieDB ${{ steps.data.outputs.questiedb }}"
+          git push origin HEAD --follow-tags
+      - name: Publish
+        if: steps.data.outputs.changed == 'true'
+        uses: BigWigsMods/packager@v2
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

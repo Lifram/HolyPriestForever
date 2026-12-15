@@ -1,0 +1,8 @@
+package-as: HolyPriestForever
+
+# Build tools and repository files stay out of the download.
+ignore:
+  - Tools
+  - .github
+  - .gitignore
+  - .gitattributes
