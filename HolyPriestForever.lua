@@ -1249,6 +1249,12 @@ function ns.DrawMapRoute(quest)
         layer:SetFrameStrata(canvas:GetFrameStrata())
         layer:SetFrameLevel(math.min(9000, canvas:GetFrameLevel() + 3000))
     end
+    -- Dot positions are in canvas units: give the layer the canvas's zoom, which it does
+    -- not inherit from the clipping frame.
+    if routeFrame.clip then
+        local clipScale = routeFrame.clip:GetEffectiveScale()
+        if clipScale and clipScale > 0 then routeFrame:SetScale(canvas:GetEffectiveScale() / clipScale) end
+    end
     -- Lift the player arrow (and party dots) above the dotted trail so the trail runs under it.
     if WorldMapFrame and WorldMapFrame.EnumeratePinsByTemplate then
         for _, template in ipairs({ "GroupMembersPinTemplate", "WorldMap_GroupMembersPinTemplate" }) do
@@ -3307,6 +3313,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if hooksecurefunc and WorldMapFrame.OnMapChanged then
             hooksecurefunc(WorldMapFrame, "OnMapChanged", function()
                 ns.DrawMapRouteSoon()
+            end)
+        end
+        -- The dots sit in a clipping frame outside the canvas: follow its zoom as it happens.
+        if hooksecurefunc and WorldMapFrame.OnCanvasScaleChanged then
+            hooksecurefunc(WorldMapFrame, "OnCanvasScaleChanged", function()
+                local route = HolyPriestForeverMapRouteFrame
+                local clipScale = route and route.clip and route.clip:GetEffectiveScale()
+                if clipScale and clipScale > 0 then
+                    route:SetScale(route.canvas:GetEffectiveScale() / clipScale)
+                end
             end)
         end
     end
