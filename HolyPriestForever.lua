@@ -1664,6 +1664,7 @@ local function navigate(quest, forceMapPin)
         questFeedback("Navigate after combat.")
         return
     end
+    ns.ClearStalePin(quest)
     HolyPriestForeverMapRouteQuest = quest
     if WorldMapFrame and WorldMapFrame:IsShown() then ns.DrawMapRoute(quest) end
     ns.ShowTravelArrow(quest)
@@ -1720,14 +1721,48 @@ local function waypointMatches(place)
     if not (C_Map and C_Map.GetUserWaypoint) then return false end
     local ok, matches = pcall(function()
         local current = public(C_Map.GetUserWaypoint())
-        if not current or public(current.uiMapID) ~= place.mapID then return false end
+        if not current then return false end
         local position = public(current.position)
         if not position then return false end
-        local x, y = position:GetXY()
-        x, y = public(x), public(y)
-        return validPosition(x, y) and math.abs(x - place.x) < .000001 and math.abs(y - place.y) < .000001
+        -- Read the fields: the position is not always a vector with GetXY on this client.
+        local x, y = public(position.x), public(position.y)
+        if not validPosition(x, y) and position.GetXY then
+            x, y = position:GetXY()
+            x, y = public(x), public(y)
+        end
+        if not validPosition(x, y) then return false end
+        -- WoW can hand the pin back rounded, or on another map after a reload:
+        -- compare loosely, and in world yards when the maps differ.
+        local mapID = public(current.uiMapID)
+        if mapID == place.mapID then return math.abs(x - place.x) < .001 and math.abs(y - place.y) < .001 end
+        local here, there = ns.WorldPosition(mapID, x, y), ns.WorldPosition(place.mapID, place.x, place.y)
+        return here and there and here.continent == there.continent
+            and math.abs(here.x - there.x) < 3 and math.abs(here.y - there.y) < 3 or false
     end)
-    return ok and matches
+    if ok and matches then return true end
+    -- The record is dropped whenever anything else sets or clears the pin (hooks below),
+    -- so while it stands, the pin on the map is still the add-on's.
+    return place == HolyPriestForeverWaypoint and C_Map and C_Map.GetUserWaypoint
+        and public(C_Map.GetUserWaypoint()) ~= nil or false
+end
+if hooksecurefunc and C_Map and C_Map.SetUserWaypoint and C_Map.ClearUserWaypoint then
+    -- Navigate writes its record right after setting the pin, so these only drop it
+    -- when the player (or another add-on) places or removes a pin.
+    hooksecurefunc(C_Map, "SetUserWaypoint", function() HolyPriestForeverWaypoint = nil end)
+    hooksecurefunc(C_Map, "ClearUserWaypoint", function() HolyPriestForeverWaypoint = nil end)
+end
+
+-- A new target replaces the old one: remove the map pin the add-on placed for an
+-- earlier stop (never a pin the player moved or set themselves).
+function ns.ClearStalePin(quest)
+    local pin = HolyPriestForeverWaypoint
+    if type(pin) ~= "table" or (InCombatLockdown and InCombatLockdown()) then return end
+    if quest and pin.questID == quest.id and pin.pickup == (quest.pickup == true) then return end
+    -- Right after login WoW has not restored the pin yet: keep the record and try again later.
+    local current = C_Map and C_Map.GetUserWaypoint and public(C_Map.GetUserWaypoint())
+    if not current then return end
+    if waypointMatches(pin) then C_Map.ClearUserWaypoint() end
+    HolyPriestForeverWaypoint = nil
 end
 
 -- Undo everything Navigate set up for this quest: the arrow, the route line,
@@ -1791,6 +1826,7 @@ function ns.AutoNavigate(data, route)
         if stop.location then current.location = stop.location end
         return
     end
+    ns.ClearStalePin(stop)
     ns.ShowTravelArrow(stop)
     ns.travelAuto = true
     -- A quest already in the log is tracked natively (WoW's minimap arrow and quest
@@ -1805,6 +1841,7 @@ function ns.AutoNavigate(data, route)
 end
 
 local function updateQuestWaypoint(turnedInID)
+    if HolyPriestForeverTravelQuest then ns.ClearStalePin(HolyPriestForeverTravelQuest) end
     local waypoint = HolyPriestForeverWaypoint
     if type(waypoint) ~= "table" or type(waypoint.questID) ~= "number"
         or not validPosition(waypoint.x, waypoint.y)
