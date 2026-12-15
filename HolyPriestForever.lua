@@ -2377,6 +2377,102 @@ function ns.OpenDungeonChecklist()
     if frame:IsShown() then scroll:SetVerticalScroll(0); refresh() else frame:Show() end
 end
 
+-- Quest search (Quests tab box and /holy find): where each matching quest is given out.
+-- Kept in functions on routeUI: the main chunk has no room for more locals.
+function routeUI.searchQuery()
+    local box = frame.search
+    local query = box and box:GetText() or ""
+    query = query:match("^%s*(.-)%s*$")
+    if tonumber(query) or #query >= 3 then return query end
+end
+
+function routeUI.searchCards(data)
+    local query = routeUI.searchQuery()
+    if not query then return nil end
+    local results, total, otherFaction = ns.SearchQuests(query, data, 8)
+    if not results then return nil end
+    local cards = {}
+    for _, result in ipairs(results) do
+        local where = (result.zone ~= "" and result.zone .. " · " or "") .. ("%.1f, %.1f"):format(result.x * 100, result.y * 100)
+        local detail = "Given by " .. result.giver .. "."
+        if result.note then detail = detail .. "\n" .. result.note end
+        local label, accent, quest
+        local levels = "  ·  Level " .. result.level .. (result.min < result.level - 5 and (" (from " .. result.min .. ")") or "")
+        if result.status == "open" or result.status == "locked" then
+            label = (result.status == "open" and "Pick up" or "Not yet available") .. levels
+            accent = result.status == "open" and "mint" or "amber"
+            quest = { id = result.id, title = result.title, level = result.level, pickup = true,
+                location = { mapID = result.mapID, name = result.zone, x = result.x, y = result.y } }
+        else
+            label = (result.status == "log" and "In your quest log" or "Done") .. levels
+            accent = "copper"
+            detail = detail .. "\n" .. where
+        end
+        cards[#cards + 1] = card(label, result.title, detail, accent, quest)
+    end
+    if total == 0 then
+        local why = ("No quest in the add-on's quest data matches \"%s\" for your character."):format(query)
+        if otherFaction > 0 then
+            why = why .. ("\n%d %s only for the other faction."):format(otherFaction, otherFaction == 1 and "matches" or "match")
+        end
+        cards[1] = card("Quest search", "No quest found", why .. "\nQuests that exist only on Forever may be missing.", "amber")
+    elseif total > #results then
+        cards[#cards + 1] = card("Quest search", ("Showing %d of %d"):format(#results, total),
+            "Type more of the name to narrow the list.", "amber")
+    end
+    return cards
+end
+
+-- Open the Quests tab on a search. One quest you can pick up now: start guiding to it too.
+function ns.OpenQuestSearch(query)
+    selected = "Quests"
+    dungeonChecklistOpen = false
+    prompt:Hide()
+    if frame.search then frame.search:SetText(query or "") end
+    if frame:IsShown() then scroll:SetVerticalScroll(0); refresh() else frame:Show() end
+    if not query or query == "" then
+        if frame.search then frame.search:SetFocus() end
+        return
+    end
+    local data = snapshot(false, false)
+    local results, total = data and ns.SearchQuests(query, data, 2)
+    local only = results and total == 1 and results[1]
+    if only and only.status == "open" then
+        navigate({ id = only.id, title = only.title, level = only.level, pickup = true,
+            location = { mapID = only.mapID, name = only.zone, x = only.x, y = only.y } })
+        updateQuestButtons()
+    end
+end
+
+function routeUI.makeSearch()
+    local ok, box = pcall(CreateFrame, "EditBox", "HolyPriestForeverQuestSearch", frame, "SearchBoxTemplate")
+    if not ok then box = CreateFrame("EditBox", "HolyPriestForeverQuestSearch", frame, "InputBoxTemplate") end
+    box:SetSize(190, 20)
+    box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, -86)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(60)
+    if box.Instructions then box.Instructions:SetText("Search all quests") end
+    box:HookScript("OnTextChanged", function(self, userInput)
+        -- Typing, the clear button and /holy find all land here.
+        if self:IsShown() then scroll:SetVerticalScroll(0); refresh() end
+    end)
+    box:HookScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:HookScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Quest search")
+        GameTooltip:AddLine("Type part of a quest name (or its ID) to see who gives it and where. Also /" .. ns.SlashName .. " find <name>.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    box:HookScript("OnLeave", function(self)
+        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+    box:Hide()
+    frame.search = box
+end
+routeUI.makeSearch()
+
 refresh = function(turnedInID)
     local journalVisible = frame:IsShown() and not prompt:IsShown()
     local autoActive = HolyPriestForeverAutoTrack == true
@@ -2420,6 +2516,7 @@ refresh = function(turnedInID)
     end
     mode:SetText("Playstyle: " .. styles[styleIndex()])
     frame.sectionTitle:SetText(selected)
+    frame.search:SetShown(selected == "Quests" and data ~= nil)
     for _, name in ipairs(tabNames) do
         local active = name == selected
         local shade = active and 1 or 0.76
@@ -2439,7 +2536,7 @@ refresh = function(turnedInID)
     xpFill:SetWidth(math.max(1, 452 * (data.xp or 0)))
     xpFill:SetShown(data.xp ~= nil and data.xp > 0)
     if selected == "Quests" then
-        renderCards(questCards(data.quests), worldMarkers)
+        renderCards(routeUI.searchCards(data) or questCards(data.quests), worldMarkers)
     elseif selected == "Route" then
         renderCards(routeCards(data, route), worldMarkers)
     elseif selected == "Rumors" then
@@ -3173,7 +3270,10 @@ ns.SlashName = "holy"
 SLASH_HOLYPRIESTFOREVER2 = "/holypriest"
 SlashCmdList.HOLYPRIESTFOREVER = function(arguments)
     local command = plain(arguments):match("^%s*(.-)%s*$"):lower()
-    if command == "dungeons" or command == "dungeon" then
+    local search = command == "find" and "" or plain(arguments):match("^%s*[Ff][Ii][Nn][Dd]%s+(.-)%s*$")
+    if search then
+        ns.OpenQuestSearch(search)
+    elseif command == "dungeons" or command == "dungeon" then
         ns.OpenDungeonChecklist()
     elseif command == "pin" or command == "guide" then
         ns.SetGuide(not HolyPriestForeverAutoTrack, true)

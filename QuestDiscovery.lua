@@ -325,6 +325,95 @@ function ns.ReadDungeonChecklist(data)
     return result
 end
 
+-- Quest search by name (or quest ID) over the pickup data, for your faction and race.
+-- Returns up to `limit` results, the total number of matches, and how many match only
+-- for the other faction; nil when the query is too short. Each result says where the
+-- giver stands and whether you can take the quest now.
+function ns.SearchQuests(query, data, limit)
+    query = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
+    local wantedID = tonumber(query)
+    if not wantedID and #query < 3 then return nil end
+    local race = UnitRace and public(select(3, UnitRace("player")))
+    local raceBit = type(race) == "number" and race > 0 and race <= 53 and 2 ^ (race - 1)
+    local faction = data.faction == "Alliance" and "A" or data.faction == "Horde" and "H"
+    local found, others = {}, {}
+    for mapID, rows in pairs(ns.QuestPickups) do
+        for _, row in ipairs(rows) do
+            local id, title = row[1], row[2]
+            if id == wantedID or not wantedID and title:lower():find(query, 1, true) then
+                local side, races = row[6], row[9]
+                if (side == "AH" or side == faction) and (races == 0 or raceBit and math.floor(races / raceBit) % 2 == 1) then
+                    local best = found[id]
+                    -- One giver per quest: the one in your zone when there are several.
+                    if not best or mapID == data.mapID and best.mapID ~= data.mapID then
+                        found[id] = { row = row, mapID = mapID }
+                    end
+                else
+                    others[id] = true
+                end
+            end
+        end
+    end
+    local log = C_QuestLog or {}
+    local results, otherFaction = {}, 0
+    for id in pairs(others) do if not found[id] then otherFaction = otherFaction + 1 end end
+    for id, offer in pairs(found) do
+        local row = offer.row
+        local title, level, min, giver, x, y = row[2], row[3], row[4], row[5], row[7], row[8]
+        local group, single, max, extra = row[10], row[11], row[13], row[14]
+        local result = { id = id, title = title, level = level, min = min, giver = giver,
+            mapID = offer.mapID, zone = mapName(offer.mapID) or "", x = x, y = y }
+        if read(log.IsOnQuest, id) == true then
+            result.status, result.note = "log", "Already in your quest log."
+        elseif read(log.IsQuestFlaggedCompleted, id) == true then
+            result.status, result.note = "done", "You have already done this quest."
+        else
+            local need = {}
+            for _, other in ipairs(group) do
+                if read(log.IsQuestFlaggedCompleted, other) ~= true then need[#need + 1] = questTitle(other) end
+            end
+            local anyDone = #single == 0
+            for _, other in ipairs(single) do
+                if read(log.IsQuestFlaggedCompleted, other) == true then anyDone = true end
+            end
+            if not anyDone then need[#need + 1] = questTitle(single[1]) end
+            for _, other in ipairs(extra and extra.x or {}) do
+                if read(log.IsOnQuest, other) == true or read(log.IsQuestFlaggedCompleted, other) == true then
+                    result.status, result.note = "locked", "You took a quest that rules this one out."
+                end
+            end
+            if result.status then
+                -- set above: excluded by another quest
+            elseif #need > 0 then
+                result.status, result.note = "locked", "Do this first: " .. table.concat(need, ", ") .. "."
+            elseif data.level < min then
+                result.status, result.note = "locked", "Available from level " .. min .. "."
+            elseif max and max > 0 and data.level > max then
+                result.status, result.note = "locked", "Only offered up to level " .. max .. "."
+            else
+                result.status = "open"
+            end
+        end
+        results[#results + 1] = result
+    end
+    local function match(result)
+        local name = result.title:lower()
+        return result.id == wantedID and 0 or name == query and 0 or name:sub(1, #query) == query and 1 or 2
+    end
+    local order = { open = 0, locked = 1, log = 2, done = 3 }
+    table.sort(results, function(a, b)
+        if match(a) ~= match(b) then return match(a) < match(b) end
+        if order[a.status] ~= order[b.status] then return order[a.status] < order[b.status] end
+        local da, db = math.abs(a.level - data.level), math.abs(b.level - data.level)
+        if da ~= db then return da < db end
+        if a.title ~= b.title then return a.title < b.title end
+        return a.id < b.id
+    end)
+    local total = #results
+    for index = total, (limit or total) + 1, -1 do results[index] = nil end
+    return results, total, otherFaction
+end
+
 -- What the add-on knows about its quest data. The data ships inside the add-on, so
 -- a newer QuestieDB reaches players as an ordinary add-on update. Returns title, detail.
 function ns.QuestDataStatus()
