@@ -3046,8 +3046,15 @@ frame:SetScript("OnEvent", function(self, event, ...)
     local dataInfo = ns.QuestDataInfo
     if event == "PLAYER_LOGIN" and dataInfo and HolyPriestForeverQuestDataSeen ~= dataInfo.version then
         HolyPriestForeverQuestDataSeen = dataInfo.version
-        questFeedback(("Quest data updated to QuestieDB %s: %d new quests, %d removed."):format(
-            dataInfo.version, dataInfo.added or 0, dataInfo.removed or 0))
+        -- Chat added at PLAYER_LOGIN is wiped while the client rebuilds chat on /reload,
+        -- so the notice waits until chat has settled.
+        local notice = ("Quest data updated to QuestieDB %s: %d new quests, %d removed."):format(
+            dataInfo.version, dataInfo.added or 0, dataInfo.removed or 0)
+        if C_Timer and C_Timer.After then
+            C_Timer.After(5, function() questFeedback(notice) end)
+        else
+            questFeedback(notice)
+        end
     end
     if event == "PLAYER_LOGIN" then
         -- The guide is on unless the player turned it off; the old pinned panel is retired.
