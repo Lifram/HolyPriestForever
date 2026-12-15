@@ -1157,8 +1157,12 @@ function ns.DrawMapRoute(quest)
     end
     local playerMap = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or mapID
     local point = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
+    -- Ask for the player on the shown map first, as WoW's own map does: a city such as
+    -- Ironforge has no world mapping, so projecting from it onto its zone fails.
     local startX, startY
-    if point then startX, startY = project(playerMap, point.x, point.y) end
+    local shown = playerMap ~= mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+    if shown and validPosition(shown.x, shown.y) then startX, startY = shown.x, shown.y end
+    if point and not validPosition(startX, startY) then startX, startY = project(playerMap, point.x, point.y) end
     local destinationX, destinationY = project(place.mapID, place.x, place.y)
     -- WoW gives no position for a point outside the shown map. Place it relative
     -- to the player from world coordinates and the map's size in yards instead.
