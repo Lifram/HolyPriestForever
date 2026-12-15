@@ -384,16 +384,25 @@ local function currentTalent()
     return talentRecommendation
 end
 
+-- Opens the talent panel. Never through RunBinding: WoW blocks it for add-ons.
+-- Modern clients open the talents tab of the spells panel (PlayerSpellsUtil);
+-- older ones have ToggleTalentFrame. If neither works, name the key to press.
 local function openTalents()
     if InCombatLockdown and InCombatLockdown() then return end
-    if ToggleTalentFrame then
-        ToggleTalentFrame()
-    elseif RunBinding then
-        RunBinding("TOGGLETALENTS")
-    else
-        return false
+    if PlayerSpellsFrame and PlayerSpellsFrame:IsShown() then return true end
+    local util = PlayerSpellsUtil
+    if util and util.OpenToClassTalentsTab then
+        pcall(util.OpenToClassTalentsTab)
+        if PlayerSpellsFrame and PlayerSpellsFrame:IsShown() then return true end
     end
-    return true
+    if ToggleTalentFrame and pcall(ToggleTalentFrame) then return true end
+    local key = GetBindingKey and public(GetBindingKey("TOGGLETALENTS"))
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("Holy Priest: " .. (type(key) == "string"
+            and ("Press %s to open your talents."):format(GetBindingText and GetBindingText(key) or key)
+            or "Open your talents from the menu bar."))
+    end
+    return false
 end
 
 local function talentCard(data)
