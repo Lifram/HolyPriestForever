@@ -1840,6 +1840,33 @@ function ns.AutoNavigate(data, route)
     if WorldMapFrame and WorldMapFrame:IsShown() then ns.DrawMapRoute(stop) end
 end
 
+-- The player picked another quest in WoW's objective tracker: the arrow and the map route
+-- follow it as a trip of their own, instead of pointing at the old stop. The add-on's own
+-- tracking sets the arrow first, so it never lands here as a change.
+function routeUI.followTracker()
+    if InCombatLockdown and InCombatLockdown() then return end
+    local ok, id = pcall(trackedQuestID)
+    local current = HolyPriestForeverTravelQuest
+    if not ok or type(id) ~= "number" or (current and current.id == id) then return end
+    local data = snapshot(true, false)
+    local quests = data and data.quests
+    local chosen
+    for _, list in ipairs(quests and { quests.ready, quests.active } or {}) do
+        for _, quest in ipairs(list) do
+            if quest.id == id then chosen = quest; break end
+        end
+        if chosen then break end
+    end
+    if chosen and chosen.location then
+        navigate(chosen)
+    elseif current then
+        -- No spot to point at: leave the guidance to WoW rather than show the old stop.
+        ns.HideTravelArrow()
+        HolyPriestForeverMapRouteQuest = nil
+        ns.ClearMapRoute()
+    end
+end
+
 local function updateQuestWaypoint(turnedInID)
     if HolyPriestForeverTravelQuest then ns.ClearStalePin(HolyPriestForeverTravelQuest) end
     local waypoint = HolyPriestForeverWaypoint
@@ -3126,7 +3153,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         return
     end
     if event == "USER_WAYPOINT_UPDATED" or event == "SUPER_TRACKING_CHANGED" then
-        if event == "USER_WAYPOINT_UPDATED" then refreshAmbient() end
+        if event == "USER_WAYPOINT_UPDATED" then refreshAmbient() else routeUI.followTracker() end
         updateQuestButtons()
         return
     end
