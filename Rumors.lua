@@ -28,7 +28,37 @@ local rumors = {
             { .608, .699, "River south of Stonewatch Keep" }, { .619, .706, "River south of Stonewatch Keep" },
             { .744, .624, "Water by the Tower of Ilgalar" }, { .272, .668, "Great Goretusks, for the recipe" },
         } },
+    -- Spots below are QuestieDB 1.1.6 (Forever) spawns; the steps follow the community secret guides.
+    { title = "A note in the ashes", faction = "Alliance",
+        clue = "Someone left more than ashes in a burned-out camp in Westfall.",
+        prize = "Cozy Sleeping Bag", effect = "A bag you rest in for bonus experience for a while (guides report up to 3%).", needs = "Level 14. A chain of clues across both continents, ending in a hidden room you climb into.",
+        hint = "Search the Burned-Out Remains in Westfall for a note. Each step gives the next clue; the trail crosses to Kalimdor and ends near Thoradin's Wall, where the broken cart lets you climb into a hidden room.",
+        done = { 79976 },
+        location = { mapID = 1436, name = "Westfall", x = .3741, y = .507 },
+        spots = { { .3741, .507, "Burned-Out Remains" } } },
+    { title = "A note in the ashes", faction = "Horde",
+        clue = "A burned tower on the Field of Giants still hides something.",
+        prize = "Cozy Sleeping Bag", effect = "A bag you rest in for bonus experience for a while (guides report up to 3%).", needs = "Level 14. A chain of clues across both continents, ending in a hidden room you climb into.",
+        hint = "Search the Burned-Out Remains by the burned tower on the Field of Giants, south of Camp Taurajo, for a note. Each step gives the next clue; the trail crosses to the Eastern Kingdoms and ends near Thoradin's Wall, where the broken cart lets you climb into a hidden room.",
+        done = { 79976 },
+        location = { mapID = 1413, name = "The Barrens", x = .4636, y = .739 },
+        spots = { { .4636, .739, "Burned-Out Remains, Field of Giants" } } },
+    { title = "A slime that likes to dance", faction = "Horde",
+        clue = "Something in the Undercity canal seems to enjoy a good dance.",
+        prize = "Excitable Slime",
+        effect = "A companion pet that dances when you dance.",
+        needs = "Nothing but Nutritious Slime Sludge, sold by Boyle.",
+        hint = "Buy Nutritious Slime Sludge from Boyle by the Apothecarium. Find the Excitable Slime in the canal, stand on dry ground, target it and /dance until it turns friendly. Accept its quest at once, it is only offered for a moment, and hand over the sludge.",
+        done = { 97583 },
+        location = { mapID = 1458, name = "Undercity", x = .5723, y = .6475 },
+        spots = { { .5723, .6475, "Excitable Slime, in the canal" }, { .555, .641, "Boyle, for the sludge" } } },
 }
+-- Rumors for both factions, or for yours.
+function rumors.forYou(rumor)
+    if not rumor.faction then return true end
+    local faction = UnitFactionGroup and public(UnitFactionGroup("player"))
+    return faction == nil or faction == rumor.faction
+end
 -- True once you have done the secret (when the game can tell).
 function rumors.found(rumor)
     if not (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) then return false end

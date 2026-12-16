@@ -1490,7 +1490,7 @@ local function rumorCards(mapID)
     local read = HolyPriestForeverRumors or {}
     for _, rumor in ipairs(rumors) do
         local localRumor = rumor.location.mapID == mapID
-        if localRumor or read[rumor.location.mapID] then
+        if rumors.forYou(rumor) and (localRumor or read[rumor.location.mapID]) then
             -- Glanceable: the clue and the prize. The full how-to appears once you asked for
             -- the hint; a secret you already have collapses to one line.
             local found = rumors.found(rumor)
@@ -2271,7 +2271,7 @@ do
             currentMap, nearby, dismissedMap = mapID, nil, nil
             note:Hide()
             for _, rumor in ipairs(rumors) do
-                if rumor.location.mapID == mapID then nearby = rumor; break end
+                if rumor.location.mapID == mapID and rumors.forYou(rumor) then nearby = rumor; break end
             end
         end
         if talentActive then return end
