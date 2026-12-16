@@ -10,6 +10,7 @@ Core.lua
 MapRoute.lua
 Arrow.lua
 Trip.lua
+Rumors.lua
 Route.lua
 Companion.lua
 QuestPickupData.lua
