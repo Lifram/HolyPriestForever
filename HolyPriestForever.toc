@@ -9,6 +9,7 @@
 Core.lua
 MapRoute.lua
 Arrow.lua
+Trip.lua
 Route.lua
 Companion.lua
 QuestPickupData.lua
