@@ -3111,22 +3111,28 @@ do
     local laterButton = button("Leave it for later", 137, 25, "BOTTOMRIGHT", -16, 12, note)
 
     local function renderNote()
-        local detail = reading.clue .. "\n\nReward: " .. reading.prize
-        if revealed then
+        local found = rumors.found(reading)
+        local detail
+        if found then
+            -- Already yours: one line, nothing left to chase.
+            detail = "You have the " .. reading.prize .. ".\n" .. reading.effect
+        elseif revealed then
             local place = rumors.nearest(reading)
-            local many = reading.spots and #reading.spots > 1
+            local count = reading.spots and #reading.spots or 1
             detail = reading.hint .. "\n\nReward: " .. reading.prize .. "\n" .. rumors.details(reading)
-                .. ("\n\n%s: %s  %.1f, %.1f"):format(many and (place.near and "Nearest spot" or "Start at") or place.name,
+                .. ("\n\n%s: %s · %.1f, %.1f"):format(count > 1 and (place.near and "Nearest" or "Start at") or place.name,
                     place.label or place.name, place.x * 100, place.y * 100)
-                .. (many and ("\nAll %d spots are in the journal's Rumors tab."):format(#reading.spots) or "")
+                .. (count > 1 and ("\nAll %d spots are listed in Rumors."):format(count) or "")
+        else
+            detail = reading.clue .. "\n\nReward: " .. reading.prize
         end
-        if rumors.found(reading) then detail = detail .. "\n\nYou already have the " .. reading.prize .. "." end
         noteTitle:SetText(reading.title)
         noteText:SetText(detail)
         note:SetHeight(87 + noteTitle:GetStringHeight() + noteText:GetStringHeight())
         hintButton:SetText(revealed and (reading.spots and #reading.spots > 1 and "Mark nearest spot" or "Mark on map") or "Ask for a hint")
-        hintButton:SetShown(not revealed or not not canNavigate({ title = reading.title, location = rumors.nearest(reading) }))
-        laterButton:SetText(revealed and "Close note" or "Leave it for later")
+        hintButton:SetShown(not found and (not revealed
+            or not not canNavigate({ title = reading.title, location = rumors.nearest(reading) })))
+        laterButton:SetText((revealed or found) and "Close note" or "Leave it for later")
     end
 
     openRumor = function(rumor)
