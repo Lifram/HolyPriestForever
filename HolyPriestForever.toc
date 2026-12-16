@@ -6,6 +6,9 @@
 ## IconTexture: Interface\AddOns\HolyPriestForever\PriestIcon
 ## SavedVariablesPerCharacter: HolyPriestForeverStyle, HolyPriestForeverPinned, HolyPriestForeverWaypoint, HolyPriestForeverPinnedQuestID, HolyPriestForeverRumors, HolyPriestForeverLastBlockedAction, HolyPriestForeverReadTalent, HolyPriestForeverAutoTrack, HolyPriestForeverQuestDataSeen
 
+Core.lua
+MapRoute.lua
+Arrow.lua
 Route.lua
 Companion.lua
 QuestPickupData.lua
