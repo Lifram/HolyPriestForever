@@ -1,3 +1,10 @@
 Tools/backups/
 Tools/update.log
 __pycache__/
+# Assistant / steering files stay local
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.cursor/
+.github/copilot-instructions.md
