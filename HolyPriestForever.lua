@@ -2300,6 +2300,8 @@ local function renderCards(entries, worldMarkers)
         view.quest = entry.quest or false
         view.action = entry.action or false
         view.resetButton:SetText(entry.actionLabel or "Reset session")
+        -- Grow for longer labels ("Mark nearest spot") instead of clipping them.
+        view.resetButton:SetWidth(math.max(122, view.resetButton:GetFontString():GetStringWidth() + 28))
         view:EnableMouse(not not selectable)
         view.selection:SetShown(not not chosen)
         view.questHover:SetShown(selectable and not chosen or false)
@@ -2342,8 +2344,9 @@ end
 -- The clue is all you see until you ask for a hint; the rest is the hint.
 local rumors = {
     { title = "A light in the mist", clue = "A fallen watchman left a light in the mist.",
-        reward = "Night Watchman's Torch: a torch you can light from your bags for 5 minutes (30 sec cooldown). Soulbound, unique. It goes out when combat starts.",
-        needs = "Nothing: no level, quest or profession. No fight either.",
+        prize = "Night Watchman's Torch",
+        effect = "A torch you light from your bags. Burns 5 minutes and goes out in combat. Soulbound.",
+        needs = "Nothing. No level, quest, profession or fight.",
         hint = "A fallen Night Watch guard lies somewhere in Duskwood, at one of nine spots, at any time of day. Click him to take his torch. Riding a loop with /target Night Watch Guard finds him fastest.",
         done = { 98372, 99267 },
         location = { mapID = 1431, name = "Duskwood", x = .236, y = .334 },
@@ -2355,8 +2358,9 @@ local rumors = {
             { .688, .694, "South-west of Darkshire" },
         } },
     { title = "Strange fish in Redridge", clue = "They say the fish east of Everstill have a strange effect.",
-        reward = "Savory Whimsyfin Delight: turns you into an Orc Ninja or Orc Pirate (random) for up to 60 minutes. A raw Whimsyfin gives a random silly effect instead.",
-        needs = "Fishing, and Cooking 85 for the recipe. Each dish takes 1 Whimsyfin and 1 Mild Spices (any cooking supplies vendor).",
+        prize = "Savory Whimsyfin Delight",
+        effect = "Turns you into an Orc Ninja or Orc Pirate for up to an hour. Raw Whimsyfin does something silly.",
+        needs = "Fishing, Cooking 85, and Mild Spices from a cooking vendor.",
         hint = "Fish for Whimsyfin east of Lake Everstill. The recipe is a rare drop from Redridge creatures such as Great Goretusks, Redridge Thrashers and Blackrock Grunts; check the Auction House first, it can be traded.",
         location = { mapID = 1433, name = "Redridge Mountains", x = .608, y = .699 },
         spots = {
@@ -2388,11 +2392,11 @@ function rumors.nearest(rumor)
         near = bestDistance ~= nil }
 end
 function rumors.details(rumor, full)
-    local lines = { "You get: " .. rumor.reward, "You need: " .. rumor.needs }
+    local lines = { rumor.effect, "Needs: " .. rumor.needs }
     if full and rumor.spots then
-        lines[#lines + 1] = "Where to look:"
+        lines[#lines + 1] = "\nWhere to look"
         for _, spot in ipairs(rumor.spots) do
-            lines[#lines + 1] = ("  %s  %.1f, %.1f"):format(spot[3], spot[1] * 100, spot[2] * 100)
+            lines[#lines + 1] = ("%s · %.1f, %.1f"):format(spot[3], spot[1] * 100, spot[2] * 100)
         end
     end
     return table.concat(lines, "\n")
@@ -2405,15 +2409,27 @@ local function rumorCards(mapID)
     for _, rumor in ipairs(rumors) do
         local localRumor = rumor.location.mapID == mapID
         if localRumor or read[rumor.location.mapID] then
+            -- Glanceable: the clue and the prize. The full how-to appears once you asked for
+            -- the hint; a secret you already have collapses to one line.
             local found = rumors.found(rumor)
             local hinted = read[rumor.location.mapID] == "hint"
-            local detail = rumor.clue .. "\n" .. (hinted and (rumor.hint .. "\n\n" .. rumors.details(rumor, true))
-                or "You get: " .. rumor.reward .. "\nRead the note for a hint.")
-            if found then detail = detail .. "\n\nYou have already found this one." end
+            local detail
+            if found then
+                detail = "You have the " .. rumor.prize .. "."
+            elseif hinted then
+                detail = "Reward: " .. rumor.prize .. "\n" .. rumors.details(rumor, true)
+            else
+                detail = rumor.clue .. "\nReward: " .. rumor.prize
+            end
             local entry = card((localRumor and "Nearby rumor" or rumor.location.name) .. (found and "  ·  Found" or ""),
                 rumor.title, detail, found and "mint" or "copper")
-            entry.actionLabel = "Read rumor"
-            entry.action = function() openRumor(rumor) end
+            if hinted and not found and rumor.spots then
+                entry.actionLabel = #rumor.spots > 1 and "Mark nearest spot" or "Mark on map"
+                entry.action = function() navigate({ title = rumor.title, location = rumors.nearest(rumor) }) end
+            else
+                entry.actionLabel = "Read rumor"
+                entry.action = function() openRumor(rumor) end
+            end
             cards[#cards + 1] = entry
         end
     end
@@ -3095,16 +3111,16 @@ do
     local laterButton = button("Leave it for later", 137, 25, "BOTTOMRIGHT", -16, 12, note)
 
     local function renderNote()
-        local detail = reading.clue .. "\n\nYou get: " .. reading.reward
+        local detail = reading.clue .. "\n\nReward: " .. reading.prize
         if revealed then
             local place = rumors.nearest(reading)
             local many = reading.spots and #reading.spots > 1
-            detail = reading.hint .. "\n\n" .. rumors.details(reading)
+            detail = reading.hint .. "\n\nReward: " .. reading.prize .. "\n" .. rumors.details(reading)
                 .. ("\n\n%s: %s  %.1f, %.1f"):format(many and (place.near and "Nearest spot" or "Start at") or place.name,
                     place.label or place.name, place.x * 100, place.y * 100)
                 .. (many and ("\nAll %d spots are in the journal's Rumors tab."):format(#reading.spots) or "")
         end
-        if rumors.found(reading) then detail = detail .. "\n\nYou have already found this one." end
+        if rumors.found(reading) then detail = detail .. "\n\nYou already have the " .. reading.prize .. "." end
         noteTitle:SetText(reading.title)
         noteText:SetText(detail)
         note:SetHeight(87 + noteTitle:GetStringHeight() + noteText:GetStringHeight())
