@@ -663,7 +663,7 @@ local function routeCards(data, route)
     end
     -- The guide's pick leads the list, with the guide's own reason, so the journal
     -- and the arrow always agree on the next stop.
-    local pick = HolyPriestForeverAutoTrack and ns.travelAuto and ns.brainPick
+    local pick = HolyPriestForeverAutoTrack and ns.TripIsAuto() and ns.brainPick
     local chosen = pick and pick.quest
     if chosen then
         for i, entry in ipairs(cards) do
@@ -691,7 +691,7 @@ local function routeCards(data, route)
         entry.accent = i == 1 and "mint" or "amber"
     end
     -- With the guide on, errands it noticed (repair, bags, trainer) close the first card.
-    local pick = HolyPriestForeverAutoTrack and ns.travelAuto and ns.brainPick
+    local pick = HolyPriestForeverAutoTrack and ns.TripIsAuto() and ns.brainPick
     if pick and cards[1] and pick.notes and #pick.notes > 0 then
         local extra = "\n" .. table.concat(pick.notes, "\n")
         cards[1].detail = cards[1].detail .. extra
@@ -1079,8 +1079,6 @@ local function questFeedback(message)
 end
 
 local worldMarkerCVar = "showInGameNavigation"
-local nativeNavigationQuestID
-local pendingNativeClear
 local function worldMarkersEnabled()
     local getter = (C_CVar and C_CVar.GetCVar) or GetCVar
     if not getter then return nil end
@@ -1128,7 +1126,7 @@ end
 function ns.DrawMapRoute(quest)
     ns.ClearMapRoute()
     -- At the destination ("In the area", "You have arrived", inside the dungeon) there is nothing left to draw.
-    if quest and ns.routeReached and quest.id ~= nil and quest.id == HolyPriestForeverTravelQuestID then return end
+    if quest and ns.trip and ns.trip.reached and quest == ns.trip.quest then return end
     local place = quest and quest.location
     local map = WorldMapFrame
     local canvas = map and map.GetCanvas and map:GetCanvas()
@@ -1319,14 +1317,15 @@ end
 
 function ns.DrawMapRouteSoon()
     if C_Timer and C_Timer.After then
-        C_Timer.After(0, function() ns.DrawMapRoute(HolyPriestForeverMapRouteQuest) end)
+        C_Timer.After(0, function() ns.DrawMapRoute(ns.RouteLineQuest()) end)
     else
-        ns.DrawMapRoute(HolyPriestForeverMapRouteQuest)
+        ns.DrawMapRoute(ns.RouteLineQuest())
     end
 end
 
 local function openQuest(quest)
-    HolyPriestForeverMapRouteQuest = quest
+    -- "Show on map" previews this quest's line without changing the trip.
+    ns.mapPreview = quest
     ns.DrawMapRoute(quest)
     local displayMap = ns.RouteDisplayMap(quest)
     if InCombatLockdown and InCombatLockdown() then
@@ -1409,18 +1408,18 @@ arrowFrame:SetScript("OnMouseUp", function(self, mouse)
     end
 end)
 arrowFrame:SetScript("OnEnter", function(self)
-    local quest = HolyPriestForeverTravelQuest
+    local quest = ns.trip and ns.trip.quest
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(quest and quest.title or "Holy Priest navigation")
-    local pick = ns.travelAuto and ns.brainPick
+    local pick = ns.TripIsAuto() and ns.brainPick
     if pick and quest and pick.quest and pick.quest.id == quest.id then
         GameTooltip:AddLine(pick.sentence, .8, .8, .8, true)
         for _, note in ipairs(pick.notes or {}) do GameTooltip:AddLine(note, colors.copper[1], colors.copper[2], colors.copper[3], true) end
     else
-        GameTooltip:AddLine(ns.travelAuto and "Following your route." or HolyPriestForeverAutoTrack and "You picked this stop, so the guide is paused here." or "Your chosen destination.", .8, .8, .8)
+        GameTooltip:AddLine(ns.TripIsAuto() and "Following your route." or HolyPriestForeverAutoTrack and "You picked this stop, so the guide is paused here." or "Your chosen destination.", .8, .8, .8)
     end
     GameTooltip:AddLine("Shift-drag to move · Shift-right-click to "
-        .. (ns.travelAuto and "skip this stop." or HolyPriestForeverAutoTrack and "return to the guided route." or "stop."), 1, 1, 1, true)
+        .. (ns.TripIsAuto() and "skip this stop." or HolyPriestForeverAutoTrack and "return to the guided route." or "stop."), 1, 1, 1, true)
     GameTooltip:Show()
 end)
 arrowFrame:SetScript("OnLeave", function(self)
@@ -1482,19 +1481,16 @@ ns.DungeonEntrances = {
     ["Ragefire Chasm"] = {1454, .512, .490},
 }
 
+-- Ends the trip (all of it: see ns.EndTrip) when it is for this quest, or any trip.
 function ns.HideTravelArrow(questID)
-    if not questID or HolyPriestForeverTravelQuestID == questID then
-        local line, trip = HolyPriestForeverMapRouteQuest, HolyPriestForeverTravelQuest
-        if line and trip and (line == trip or (line.id ~= nil and line.id == trip.id)) then
-            HolyPriestForeverMapRouteQuest = nil
-            ns.ClearMapRoute()
-        end
-        HolyPriestForeverTravelQuestID, HolyPriestForeverTravelQuest, arrivedAt, areaAt = nil, nil, nil, nil
-        ns.routeReached = nil
-        ns.travelAuto = nil
-        arrowFrame:Hide()
-        if ns.OnNavigationChanged then ns.OnNavigationChanged() end
-    end
+    local trip = ns.trip
+    if trip and (not questID or trip.quest.id == questID) then ns.EndTrip() end
+end
+
+-- The arrow frame only. The trip itself is ns.trip.
+function ns.HideArrowFrame()
+    arrivedAt, areaAt = nil, nil
+    arrowFrame:Hide()
 end
 
 -- Quest green while facing the target, through gold amber, to ember red when it is behind you.
@@ -1542,13 +1538,13 @@ end
 ns.WorldPosition = worldPosition
 
 function ns.UpdateTravelArrow()
-    local quest = HolyPriestForeverTravelQuest
+    local quest = ns.trip and ns.trip.quest
     local place = quest and quest.location
     if not quest or not place or not arrowFrame:IsShown() then return end
     -- Above the arrow: why the guide chose this stop, or that you chose it yourself.
-    local pick = ns.travelAuto and ns.brainPick
+    local pick = ns.TripIsAuto() and ns.brainPick
     local why = pick and pick.quest and pick.quest.id == quest.id and pick.short
-    local manual = HolyPriestForeverAutoTrack == true and not ns.travelAuto
+    local manual = HolyPriestForeverAutoTrack == true and not ns.TripIsAuto()
     local tone = why and (pick.urgent and colors.copper or colors.muted) or colors.amber
     arrowTag:SetText(why or "Your pick")
     arrowTag:SetTextColor(tone[1], tone[2], tone[3], .9)
@@ -1638,9 +1634,11 @@ function ns.UpdateTravelArrow()
     arrowState:SetText(state)
 end
 
-function ns.ShowTravelArrow(quest)
-    if not quest or not quest.location then return end
-    HolyPriestForeverTravelQuestID, HolyPriestForeverTravelQuest, arrivedAt, areaAt = quest.id, quest, nil, nil
+-- Show (or restart) the arrow for the current trip.
+function ns.ShowTravelArrow()
+    local trip = ns.trip
+    if not (trip and trip.quest.location) then ns.HideArrowFrame(); return end
+    arrivedAt, areaAt, trip.reached = nil, nil, nil
     arrowFrame:SetAlpha(1)
     arrowFrame:Show()
     ns.UpdateTravelArrow()
@@ -1655,19 +1653,17 @@ arrowFrame:SetScript("OnUpdate", function(self, elapsed)
         or InCombatLockdown() and .25 or 1
     local alpha = self:GetAlpha()
     self:SetAlpha(alpha + (target - alpha) * math.min(1, elapsed * 6))
+    local trip = ns.trip
     local atGoal = (arrivedAt or areaAt) ~= nil
-    if atGoal ~= (ns.routeReached == true) then
-        ns.routeReached = atGoal
-        if WorldMapFrame and WorldMapFrame:IsShown() then ns.DrawMapRoute(HolyPriestForeverMapRouteQuest) end
+    if trip and atGoal ~= (trip.reached == true) then
+        trip.reached = atGoal
+        ns.RedrawMapLine()
     end
     if arrivedAt and GetTime() - arrivedAt > 3 then
-        -- The guide should not point straight back at the spot you just reached,
-        -- whether it or you chose the stop.
-        local reached = HolyPriestForeverTravelQuest
-        if reached and reached.id ~= nil then ns.autoDismissed[ns.AutoKey(reached)] = true end
-        -- You are there: the map pin the add-on placed for this stop goes too.
-        if reached then ns.ClearPinFor(reached) end
-        ns.HideTravelArrow()
+        -- You are there: the trip ends (arrow, line, its pin), and the guide does not
+        -- point straight back at the spot, whether it or you chose the stop.
+        -- WoW's own quest tracking stays: it still marks the objectives around you.
+        ns.EndTrip({ dismiss = true, keepTracking = true })
         return
     end
     arrowElapsed = arrowElapsed + elapsed
@@ -1690,62 +1686,9 @@ local function canNavigate(quest)
     return canTrack(quest) or canPin(quest)
 end
 
+-- Start a trip you chose (Navigate). See ns.StartTrip.
 local function navigate(quest, forceMapPin)
-    if InCombatLockdown and InCombatLockdown() then
-        questFeedback("Navigate after combat.")
-        return
-    end
-    ns.ClearStalePin(quest)
-    HolyPriestForeverMapRouteQuest = quest
-    if WorldMapFrame and WorldMapFrame:IsShown() then ns.DrawMapRoute(quest) end
-    ns.ShowTravelArrow(quest)
-    ns.travelAuto = false
-    -- A dungeon's pickups are collected as one trip; any other Navigate ends that trip.
-    ns.pickupQueue = quest.queue
-    if not forceMapPin and canTrack(quest) then
-        local tracked, changed = trackQuest(quest, true)
-        if tracked then
-            if changed then nativeNavigationQuestID = quest.id end
-            pendingNativeClear = nil
-            questFeedback("Guiding you to " .. quest.title .. (quest.title:find("[%.!?]$") and "" or ".")
-                .. (HolyPriestForeverAutoTrack and " Your route resumes when you get there." or ""))
-            return true
-        end
-    end
-    if not canPin(quest) then
-        if canOpen(quest) then openQuest(quest) end
-        return
-    end
-    local place = quest.location
-    local ok = pcall(function()
-        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(place.mapID, place.x, place.y))
-        HolyPriestForeverWaypoint = quest.id and {
-            questID = quest.id, mapID = place.mapID, x = place.x, y = place.y,
-            ready = quest.ready == true, pickup = quest.pickup == true,
-        } or nil
-        C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-    end)
-    if ok then nativeNavigationQuestID = nil end
-    questFeedback(ok and ("Guiding you to " .. quest.title .. " (map pin)."
-        .. (HolyPriestForeverAutoTrack and " Your route resumes when you get there." or ""))
-        or "WoW couldn't set this waypoint.")
-    return ok
-end
-
-local function clearNativeNavigation(questID)
-    if not questID or questID ~= nativeNavigationQuestID then return end
-    if InCombatLockdown and InCombatLockdown() then
-        pendingNativeClear = questID
-        return
-    end
-    nativeNavigationQuestID, pendingNativeClear = nil, nil
-    ns.HideTravelArrow(questID)
-    if not (C_SuperTrack and C_SuperTrack.ClearAllSuperTracked and C_SuperTrack.GetSuperTrackedQuestID) then return end
-    pcall(function()
-        if trackedQuestID() == questID then
-            C_SuperTrack.ClearAllSuperTracked()
-        end
-    end)
+    return ns.StartTrip(quest, { forceMapPin = forceMapPin })
 end
 
 local function waypointMatches(place)
@@ -1783,12 +1726,46 @@ if hooksecurefunc and C_Map and C_Map.SetUserWaypoint and C_Map.ClearUserWaypoin
     hooksecurefunc(C_Map, "ClearUserWaypoint", function() HolyPriestForeverWaypoint = nil end)
 end
 
--- A new target replaces the old one: remove the map pin the add-on placed for an
--- earlier stop (never a pin the player moved or set themselves).
-function ns.ClearStalePin(quest)
+-- The trip: one record for where the add-on is guiding you. The arrow, the map line,
+-- the add-on's map pin and the WoW quest tracking it set all follow ns.trip, and only
+-- ns.StartTrip and ns.EndTrip change it, so they cannot drift apart.
+--   ns.trip = { quest, key, auto (the guide chose it), queue (dungeon pickups),
+--               tracked (the add-on set WoW's quest tracking), reached }
+-- HolyPriestForeverWaypoint is the saved record of the add-on's pin: it outlives a
+-- reload, so a pin left from an earlier session can still be removed.
+function ns.TripKey(quest)
+    if quest.id ~= nil then return quest.id .. (quest.pickup and ":pickup" or "") end
+    local place = quest.location or {}
+    return ("%s:%.4f:%.4f"):format(tostring(place.mapID), place.x or 0, place.y or 0)
+end
+function ns.TripIsAuto() return ns.trip ~= nil and ns.trip.auto == true end
+-- The quest the map line shows: a "Show on map" preview, else the trip.
+function ns.RouteLineQuest() return ns.mapPreview or (ns.trip and ns.trip.quest) end
+function ns.RedrawMapLine()
+    if WorldMapFrame and WorldMapFrame:IsShown() then ns.DrawMapRoute(ns.RouteLineQuest()) else ns.ClearMapRoute() end
+end
+
+-- Hand back WoW's quest tracking the add-on set (after combat when needed).
+function ns.Untrack(questID)
+    if questID == nil or not (C_SuperTrack and C_SuperTrack.ClearAllSuperTracked) then return end
+    if InCombatLockdown and InCombatLockdown() then ns.pendingUntrack = questID; return end
+    if ns.pendingUntrack == questID then ns.pendingUntrack = nil end
+    pcall(function()
+        if trackedQuestID() == questID then C_SuperTrack.ClearAllSuperTracked() end
+    end)
+end
+
+function ns.SavedPinKey()
     local pin = HolyPriestForeverWaypoint
-    if type(pin) ~= "table" or (InCombatLockdown and InCombatLockdown()) then return end
-    if quest and pin.questID == quest.id and pin.pickup == (quest.pickup == true) then return end
+    if type(pin) ~= "table" then return nil end
+    return pin.key or (pin.questID ~= nil and (pin.questID .. (pin.pickup and ":pickup" or ""))) or "unknown"
+end
+-- Remove the add-on's map pin (only the one for `key` when given); never a pin the
+-- player set or moved.
+function ns.ClearSavedPin(key)
+    local pin = HolyPriestForeverWaypoint
+    if type(pin) ~= "table" or (key and ns.SavedPinKey() ~= key) then return end
+    if InCombatLockdown and InCombatLockdown() then return end
     -- Right after login WoW has not restored the pin yet: keep the record and try again later.
     local current = C_Map and C_Map.GetUserWaypoint and public(C_Map.GetUserWaypoint())
     if not current then return end
@@ -1796,38 +1773,91 @@ function ns.ClearStalePin(quest)
     HolyPriestForeverWaypoint = nil
 end
 
--- Remove the map pin the add-on placed for this quest (never a pin the player set).
-function ns.ClearPinFor(quest)
-    local pin = HolyPriestForeverWaypoint
-    if type(pin) ~= "table" or not quest or pin.questID ~= quest.id then return end
-    if InCombatLockdown and InCombatLockdown() then return end
-    if waypointMatches(pin) then C_Map.ClearUserWaypoint() end
-    HolyPriestForeverWaypoint = nil
+-- End the trip: the arrow, the map line, its pin and the tracking the add-on set.
+-- options: dismiss (the guide will not offer this stop again), keepTracking (the
+-- player picked another quest in WoW: leave WoW's tracking alone).
+function ns.EndTrip(options)
+    local trip = ns.trip
+    if not trip then return end
+    options = options or {}
+    ns.trip, ns.mapPreview = nil, nil
+    ns.HideArrowFrame()
+    if options.dismiss and trip.quest.id ~= nil then ns.autoDismissed[ns.AutoKey(trip.quest)] = true end
+    if trip.tracked and not options.keepTracking then ns.Untrack(trip.quest.id) end
+    ns.ClearSavedPin(trip.key)
+    ns.RedrawMapLine()
+    if ns.OnNavigationChanged then ns.OnNavigationChanged() end
 end
 
--- Undo everything Navigate set up for this quest: the arrow, the route line,
--- and any quest tracking or map pin the addon placed (never the player's own).
+-- Start a trip, replacing any other. options: auto (the guide's stop: quiet, no map
+-- pin), forceMapPin (a pin even for a quest WoW could track).
+function ns.StartTrip(quest, options)
+    options = options or {}
+    if InCombatLockdown and InCombatLockdown() then
+        if not options.auto then questFeedback("Navigate after combat.") end
+        return
+    end
+    local key = ns.TripKey(quest)
+    ns.EndTrip()
+    -- A pin left from before a reload, or from a trip that is not this one.
+    if ns.SavedPinKey() and ns.SavedPinKey() ~= key then ns.ClearSavedPin() end
+    -- The trip is set before WoW's tracking changes, so the tracking event it causes
+    -- reads as this trip and not as the player picking another quest.
+    local trip = { quest = quest, key = key, auto = options.auto == true, queue = quest.queue }
+    ns.trip = trip
+    ns.ShowTravelArrow()
+    local resumes = not options.auto and HolyPriestForeverAutoTrack and " Your route resumes when you get there." or ""
+    if not options.forceMapPin and canTrack(quest) then
+        local tracked, changed = trackQuest(quest, true)
+        if tracked then
+            trip.tracked = changed == true
+            if ns.pendingUntrack == quest.id then ns.pendingUntrack = nil end
+            ns.RedrawMapLine()
+            if not options.auto then
+                questFeedback("Guiding you to " .. quest.title .. (quest.title:find("[%.!?]$") and "" or ".") .. resumes)
+            end
+            return true
+        end
+    end
+    ns.RedrawMapLine()
+    -- The guide's stops get the arrow and the map line; pins are for trips you choose.
+    if options.auto then return true end
+    if not canPin(quest) then
+        if canOpen(quest) then openQuest(quest) end
+        return
+    end
+    local place = quest.location
+    local ok = pcall(function()
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(place.mapID, place.x, place.y))
+        -- Written after the pin: the hooks above drop the record whenever a pin changes.
+        HolyPriestForeverWaypoint = {
+            key = key, questID = quest.id, mapID = place.mapID, x = place.x, y = place.y,
+            ready = quest.ready == true, pickup = quest.pickup == true,
+        }
+        C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+    end)
+    questFeedback(ok and ("Guiding you to " .. quest.title .. " (map pin)." .. resumes)
+        or "WoW couldn't set this waypoint.")
+    return ok
+end
+
+-- Stop the trip to this quest (Stop, Back to route).
 function ns.StopNavigation(quest)
-    ns.pickupQueue = nil
-    if ns.travelAuto then ns.autoDismissed[ns.AutoKey(quest)] = true end
-    ns.HideTravelArrow(quest.id)
-    clearNativeNavigation(quest.id)
-    ns.ClearPinFor(quest)
-    if HolyPriestForeverMapRouteQuest and HolyPriestForeverMapRouteQuest.id == quest.id then
-        HolyPriestForeverMapRouteQuest = nil
-        ns.ClearMapRoute()
+    local trip = ns.trip
+    if trip and (trip.quest == quest or quest.id ~= nil and trip.quest.id == quest.id) then
+        ns.EndTrip({ dismiss = trip.auto })
     end
     questFeedback(HolyPriestForeverAutoTrack and "Back to your route." or ("Stopped navigating to " .. quest.title .. "."))
 end
 
 function ns.IsNavigating(quest)
-    return quest and quest.id ~= nil and HolyPriestForeverTravelQuestID == quest.id
+    return quest and quest.id ~= nil and ns.trip ~= nil and ns.trip.quest.id == quest.id
 end
 
 -- The one action a quest card offers for guidance.
 function ns.TripAction(quest)
     if not ns.IsNavigating(quest) then return "Navigate" end
-    if ns.travelAuto then return "Skip" end
+    if ns.TripIsAuto() then return "Skip" end
     return HolyPriestForeverAutoTrack and "Back to route" or "Stop"
 end
 
@@ -1840,8 +1870,9 @@ function ns.AutoKey(quest)
 end
 function ns.AutoNavigate(data, route)
     if not (data and data.quests) or (InCombatLockdown and InCombatLockdown()) then return end
-    local current = HolyPriestForeverTravelQuest
-    if current and not ns.travelAuto then return end
+    local trip = ns.trip
+    if trip and not trip.auto then return end
+    local current = trip and trip.quest
     -- The brain weighs the route's next stop against a giver nearby, a stop in another
     -- zone and a dungeon's givers, and keeps the current stop unless one is clearly better.
     local pick = ns.Brain.Decide(data, route, ns.Brain.Context(data, {
@@ -1853,7 +1884,7 @@ function ns.AutoNavigate(data, route)
     local stop = pick and pick.quest
     if stop and (not stop.location or ns.autoDismissed[ns.AutoKey(stop)]) then stop = nil end
     if not stop then
-        if current then ns.HideTravelArrow() end
+        if trip then ns.EndTrip() end
         return
     end
     if current and current.id == stop.id and current.ready == stop.ready then
@@ -1862,18 +1893,7 @@ function ns.AutoNavigate(data, route)
         if stop.location then current.location = stop.location end
         return
     end
-    ns.ClearStalePin(stop)
-    ns.ShowTravelArrow(stop)
-    ns.travelAuto = true
-    -- A quest already in the log is tracked natively (WoW's minimap arrow and quest
-    -- highlight), as Navigate does; map pins are only for quests not yet picked up.
-    if not stop.pickup and canTrack(stop) then
-        local tracked, changed = trackQuest(stop, true)
-        if tracked and changed then nativeNavigationQuestID = stop.id end
-    end
-    -- Same world-map route line as Navigate draws.
-    HolyPriestForeverMapRouteQuest = stop
-    if WorldMapFrame and WorldMapFrame:IsShown() then ns.DrawMapRoute(stop) end
+    ns.StartTrip(stop, { auto = true })
 end
 
 -- The player picked another quest in WoW's objective tracker: the arrow and the map route
@@ -1882,7 +1902,7 @@ end
 function routeUI.followTracker()
     if InCombatLockdown and InCombatLockdown() then return end
     local ok, id = pcall(trackedQuestID)
-    local current = HolyPriestForeverTravelQuest
+    local current = ns.trip and ns.trip.quest
     if not ok or type(id) ~= "number" or (current and current.id == id) then return end
     local data = snapshot(true, false)
     local quests = data and data.quests
@@ -1897,14 +1917,13 @@ function routeUI.followTracker()
         navigate(chosen)
     elseif current then
         -- No spot to point at: leave the guidance to WoW rather than show the old stop.
-        ns.HideTravelArrow()
-        HolyPriestForeverMapRouteQuest = nil
-        ns.ClearMapRoute()
+        ns.EndTrip({ keepTracking = true })
     end
 end
 
 local function updateQuestWaypoint(turnedInID)
-    if HolyPriestForeverTravelQuest then ns.ClearStalePin(HolyPriestForeverTravelQuest) end
+    -- The saved pin belongs to no trip (left from before a reload, say): remove it.
+    if ns.trip and ns.SavedPinKey() and ns.SavedPinKey() ~= ns.trip.key then ns.ClearSavedPin() end
     local waypoint = HolyPriestForeverWaypoint
     if type(waypoint) ~= "table" or type(waypoint.questID) ~= "number"
         or not validPosition(waypoint.x, waypoint.y)
@@ -1920,9 +1939,9 @@ local function updateQuestWaypoint(turnedInID)
         or (not waypoint.ready and C_QuestLog.IsComplete and public(C_QuestLog.IsComplete(id)) == true)
         or (waypoint.pickup and onQuest)
     if not obsolete then return end
-    if waypointMatches(waypoint) then C_Map.ClearUserWaypoint() end
-    HolyPriestForeverWaypoint = nil
-    ns.HideTravelArrow(id)
+    local key = ns.SavedPinKey()
+    ns.ClearSavedPin()
+    if ns.trip and ns.trip.key == key then ns.EndTrip() end
 end
 
 local fishingInstructions = "Learn Fishing and equip a fishing pole. Open Professions and drag Fishing onto your action bar. Face the water and cast, then right-click the bobber when it splashes."
@@ -2711,18 +2730,15 @@ function routeUI.skip(quest)
         local id = quest.id
         lastSkipped = quest
         skippedStops[id] = quest.pickup and "pickup" or quest.ready and "turn-in" or "objective"
-        local waypoint = type(HolyPriestForeverWaypoint) == "table" and HolyPriestForeverWaypoint
-        local skippedWaypoint = waypoint and waypoint.questID == id
+        local skipped = { [id] = true }
         for _, pickup in ipairs(quest.pickups or {}) do
             skippedStops[pickup.id] = "pickup"
-            if waypoint and waypoint.questID == pickup.id then skippedWaypoint = true end
+            skipped[pickup.id] = true
         end
         if skippedStops[HolyPriestForeverPinnedQuestID] then HolyPriestForeverPinnedQuestID = nil end
-        clearNativeNavigation(id)
-        if skippedWaypoint then
-            waypoint.skipped = true
-            updateQuestWaypoint()
-        end
+        local pin = HolyPriestForeverWaypoint
+        if type(pin) == "table" and pin.questID ~= nil and skipped[pin.questID] then ns.ClearSavedPin() end
+        if ns.trip and ns.trip.quest.id ~= nil and skipped[ns.trip.quest.id] then ns.EndTrip() end
     else
         skippedStops = {}
         lastSkipped = nil
@@ -2748,7 +2764,7 @@ function ns.SetGuide(enabled, announce)
         HolyPriestForeverAutoTracker:Show()
     else
         HolyPriestForeverAutoTracker:Hide()
-        if ns.travelAuto then ns.HideTravelArrow() end
+        if ns.TripIsAuto() then ns.EndTrip() end
     end
     if announce then questFeedback(enabled and "Guide on: following your route." or "Guide off.") end
     refresh()
@@ -2756,9 +2772,10 @@ end
 
 -- Skip the stop the arrow is on (route trip), or end a manual trip and return to the route.
 function ns.SkipCurrent()
-    local quest = HolyPriestForeverTravelQuest
-    if not quest then return end
-    if ns.travelAuto then
+    local trip = ns.trip
+    if not trip then return end
+    local quest = trip.quest
+    if trip.auto then
         routeUI.skip(quest)
     else
         ns.StopNavigation(quest)
@@ -3292,25 +3309,24 @@ frame:SetScript("OnEvent", function(self, event, ...)
     if type(turnedInID) == "number" then
         skippedStops[turnedInID] = nil
         if lastSkipped and lastSkipped.id == turnedInID then lastSkipped = nil end
-        clearNativeNavigation(turnedInID)
         ns.HideTravelArrow(turnedInID)
     end
     -- Finishing the objectives turns the trip into a hand-in instead of ending it.
     -- (Opening the map also fires QUEST_LOG_UPDATE, so a hand-in trip must not stop here.)
-    local travel = HolyPriestForeverTravelQuest
+    local travel = ns.trip and ns.trip.quest
     if event == "QUEST_LOG_UPDATE" and travel and travel.id and not travel.ready and not travel.pickup
         and C_QuestLog and C_QuestLog.IsComplete and public(C_QuestLog.IsComplete(travel.id)) == true then
         local found, handIn = pcall(questLocation, travel.id, {}, nil, true)
         if found and handIn then
             travel.ready, travel.location = true, handIn
-            ns.ShowTravelArrow(travel)
+            ns.ShowTravelArrow()
+            ns.RedrawMapLine()
             questFeedback("Objectives done: heading to the hand-in for " .. travel.title .. ".")
         else
-            clearNativeNavigation(travel.id)
-            ns.HideTravelArrow(travel.id)
+            ns.EndTrip()
         end
     end
-    if event == "PLAYER_REGEN_ENABLED" and pendingNativeClear then clearNativeNavigation(pendingNativeClear) end
+    if event == "PLAYER_REGEN_ENABLED" and ns.pendingUntrack then ns.Untrack(ns.pendingUntrack) end
     if event and questEvents[event] then questCache = nil end
     ns.ObserveRotation(event, ...)
     if event and event:sub(1, 15) == "UNIT_SPELLCAST_" then return end
@@ -3355,11 +3371,12 @@ frame:SetScript("OnEvent", function(self, event, ...)
         WorldMapFrame:HookScript("OnShow", function()
             ns.DrawMapRouteSoon()
         end)
+        -- A "Show on map" preview lasts while the map is open; then the trip's line returns.
+        WorldMapFrame:HookScript("OnHide", function() ns.mapPreview = nil end)
         if C_Timer and C_Timer.NewTicker then
             C_Timer.NewTicker(.5, function()
-                local queue = ns.pickupQueue
+                local queue = ns.trip and ns.trip.queue
                 if queue and C_QuestLog and C_QuestLog.IsOnQuest and not (InCombatLockdown and InCombatLockdown()) then
-                    local travel = HolyPriestForeverTravelQuest
                     local collected = 0
                     for index = #queue, 1, -1 do
                         local ok, onQuest = pcall(C_QuestLog.IsOnQuest, queue[index].id)
@@ -3370,9 +3387,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
                     end
                     -- Navigating anywhere else already ended the trip (navigate resets the queue).
                     if #queue == 0 then
-                        ns.pickupQueue = nil
                         local name = queue.name or "the dungeon"
-                        if travel and travel.queue == queue then ns.HideTravelArrow() end
+                        ns.EndTrip()
                         questFeedback("All quests for " .. name .. " collected.")
                     elseif collected > 0 then
                         -- You took a quest: on to the next giver, one on this map first.
@@ -3384,15 +3400,19 @@ frame:SetScript("OnEvent", function(self, event, ...)
                         navigate(nextQuest)
                     end
                 end
-                local quest = HolyPriestForeverMapRouteQuest
-                if not quest then return end
+                local quest = ns.RouteLineQuest()
+                if not quest or (InCombatLockdown and InCombatLockdown()) then return end
                 if type(quest.id) == "number" and C_QuestLog and C_QuestLog.IsOnQuest then
                     local ok, onQuest = pcall(C_QuestLog.IsOnQuest, quest.id)
                     onQuest = ok and public(onQuest)
                     -- An offer you accepted, or a log quest you handed in or dropped.
                     if type(onQuest) == "boolean" and onQuest == (quest.pickup == true) then
-                        HolyPriestForeverMapRouteQuest = nil
-                        ns.ClearMapRoute()
+                        if quest == ns.mapPreview then
+                            ns.mapPreview = nil
+                            ns.RedrawMapLine()
+                        else
+                            ns.EndTrip()
+                        end
                         return
                     end
                 end
