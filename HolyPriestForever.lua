@@ -2337,16 +2337,66 @@ local function renderCards(entries, worldMarkers)
     updateQuestButtons()
 end
 
--- Source landmarks: wowhandbook.com/news/night-watchmans-torch-duskwood/
--- and wowhandbook.com/news/savory-whimsyfin-delight-recipe/
+-- Source: wowhandbook.com/news/night-watchmans-torch-duskwood/ (Sep 30, 2026)
+-- and wowhandbook.com/news/savory-whimsyfin-delight-recipe/ (Nov 2, 2026), both for Forever.
+-- The clue is all you see until you ask for a hint; the rest is the hint.
 local rumors = {
     { title = "A light in the mist", clue = "A fallen watchman left a light in the mist.",
-        hint = "Look north of Raven Hill. The fallen guard has several possible resting spots.",
-        location = { mapID = 1431, name = "Duskwood", x = .236, y = .334 } },
+        reward = "Night Watchman's Torch: a torch you can light from your bags for 5 minutes (30 sec cooldown). Soulbound, unique. It goes out when combat starts.",
+        needs = "Nothing: no level, quest or profession. No fight either.",
+        hint = "A fallen Night Watch guard lies somewhere in Duskwood, at one of nine spots, at any time of day. Click him to take his torch. Riding a loop with /target Night Watch Guard finds him fastest.",
+        done = { 98372, 99267 },
+        location = { mapID = 1431, name = "Duskwood", x = .236, y = .334 },
+        spots = {
+            { .170, .549, "Raven Hill, behind the houses" }, { .236, .334, "North of Raven Hill" },
+            { .287, .333, "Raven Hill Cemetery" }, { .220, .730, "Addle's Stead, barn door" },
+            { .301, .673, "East of Addle's Stead" }, { .476, .594, "Road south of the Twilight Grove" },
+            { .455, .792, "Road south to Stranglethorn" }, { .661, .340, "Brightwood Grove" },
+            { .688, .694, "South-west of Darkshire" },
+        } },
     { title = "Strange fish in Redridge", clue = "They say the fish east of Everstill have a strange effect.",
-        hint = "Try fishing the river south of Stonewatch Keep. The recipe can drop from enemies in Redridge.",
-        location = { mapID = 1433, name = "Redridge Mountains", x = .608, y = .699 } },
+        reward = "Savory Whimsyfin Delight: turns you into an Orc Ninja or Orc Pirate (random) for up to 60 minutes. A raw Whimsyfin gives a random silly effect instead.",
+        needs = "Fishing, and Cooking 85 for the recipe. Each dish takes 1 Whimsyfin and 1 Mild Spices (any cooking supplies vendor).",
+        hint = "Fish for Whimsyfin east of Lake Everstill. The recipe is a rare drop from Redridge creatures such as Great Goretusks, Redridge Thrashers and Blackrock Grunts; check the Auction House first, it can be traded.",
+        location = { mapID = 1433, name = "Redridge Mountains", x = .608, y = .699 },
+        spots = {
+            { .608, .699, "River south of Stonewatch Keep" }, { .619, .706, "River south of Stonewatch Keep" },
+            { .744, .624, "Water by the Tower of Ilgalar" }, { .272, .668, "Great Goretusks, for the recipe" },
+        } },
 }
+-- True once you have done the secret (when the game can tell).
+function rumors.found(rumor)
+    if not (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) then return false end
+    for _, id in ipairs(rumor.done or {}) do
+        local ok, done = pcall(C_QuestLog.IsQuestFlaggedCompleted, id)
+        if ok and public(done) == true then return true end
+    end
+    return false
+end
+-- The spot closest to you (on the rumor's map), as a place Navigate can use.
+function rumors.nearest(rumor)
+    local best, bestDistance = rumor.spots and rumor.spots[1]
+    local ok, mapID, x, y = pcall(playerMap)
+    if ok and mapID == rumor.location.mapID and validPosition(x, y) then
+        for _, spot in ipairs(rumor.spots or {}) do
+            local distance = (spot[1] - x) ^ 2 + (spot[2] - y) ^ 2
+            if not bestDistance or distance < bestDistance then best, bestDistance = spot, distance end
+        end
+    end
+    if not best then return rumor.location end
+    return { mapID = rumor.location.mapID, name = rumor.location.name, x = best[1], y = best[2], label = best[3],
+        near = bestDistance ~= nil }
+end
+function rumors.details(rumor, full)
+    local lines = { "You get: " .. rumor.reward, "You need: " .. rumor.needs }
+    if full and rumor.spots then
+        lines[#lines + 1] = "Where to look:"
+        for _, spot in ipairs(rumor.spots) do
+            lines[#lines + 1] = ("  %s  %.1f, %.1f"):format(spot[3], spot[1] * 100, spot[2] * 100)
+        end
+    end
+    return table.concat(lines, "\n")
+end
 local openRumor
 
 local function rumorCards(mapID)
@@ -2355,7 +2405,13 @@ local function rumorCards(mapID)
     for _, rumor in ipairs(rumors) do
         local localRumor = rumor.location.mapID == mapID
         if localRumor or read[rumor.location.mapID] then
-            local entry = card(localRumor and "Nearby rumor" or rumor.location.name, rumor.title, rumor.clue, "copper")
+            local found = rumors.found(rumor)
+            local hinted = read[rumor.location.mapID] == "hint"
+            local detail = rumor.clue .. "\n" .. (hinted and (rumor.hint .. "\n\n" .. rumors.details(rumor, true))
+                or "You get: " .. rumor.reward .. "\nRead the note for a hint.")
+            if found then detail = detail .. "\n\nYou have already found this one." end
+            local entry = card((localRumor and "Nearby rumor" or rumor.location.name) .. (found and "  ·  Found" or ""),
+                rumor.title, detail, found and "mint" or "copper")
             entry.actionLabel = "Read rumor"
             entry.action = function() openRumor(rumor) end
             cards[#cards + 1] = entry
@@ -3039,23 +3095,28 @@ do
     local laterButton = button("Leave it for later", 137, 25, "BOTTOMRIGHT", -16, 12, note)
 
     local function renderNote()
-        local detail = reading.clue
+        local detail = reading.clue .. "\n\nYou get: " .. reading.reward
         if revealed then
-            local place = reading.location
-            detail = reading.hint .. ("\n\n%s  %.1f, %.1f"):format(place.name, place.x * 100, place.y * 100)
+            local place = rumors.nearest(reading)
+            local many = reading.spots and #reading.spots > 1
+            detail = reading.hint .. "\n\n" .. rumors.details(reading)
+                .. ("\n\n%s: %s  %.1f, %.1f"):format(many and (place.near and "Nearest spot" or "Start at") or place.name,
+                    place.label or place.name, place.x * 100, place.y * 100)
+                .. (many and ("\nAll %d spots are in the journal's Rumors tab."):format(#reading.spots) or "")
         end
+        if rumors.found(reading) then detail = detail .. "\n\nYou have already found this one." end
         noteTitle:SetText(reading.title)
         noteText:SetText(detail)
         note:SetHeight(87 + noteTitle:GetStringHeight() + noteText:GetStringHeight())
-        hintButton:SetText(revealed and "Mark on map" or "Ask for a hint")
-        hintButton:SetShown(not revealed or not not canNavigate(reading))
+        hintButton:SetText(revealed and (reading.spots and #reading.spots > 1 and "Mark nearest spot" or "Mark on map") or "Ask for a hint")
+        hintButton:SetShown(not revealed or not not canNavigate({ title = reading.title, location = rumors.nearest(reading) }))
         laterButton:SetText(revealed and "Close note" or "Leave it for later")
     end
 
     openRumor = function(rumor)
         reading, revealed = rumor, false
         HolyPriestForeverRumors = HolyPriestForeverRumors or {}
-        HolyPriestForeverRumors[rumor.location.mapID] = true
+        HolyPriestForeverRumors[rumor.location.mapID] = HolyPriestForeverRumors[rumor.location.mapID] or true
         renderNote()
         -- Open beside the journal when read from it, clear of its tab column.
         note:ClearAllPoints()
@@ -3071,8 +3132,11 @@ do
     hintButton:SetScript("OnClick", function()
         if not revealed then
             revealed = true
+            -- Remember the hint, so the journal card shows the full details from now on.
+            HolyPriestForeverRumors[reading.location.mapID] = "hint"
             renderNote()
-        elseif navigate(reading) then
+            if frame:IsShown() then refresh() end
+        elseif navigate({ title = reading.title, location = rumors.nearest(reading) }) then
             if reading == nearby then dismissedMap = currentMap end
             note:Hide()
             refreshAmbient()
