@@ -1665,6 +1665,8 @@ arrowFrame:SetScript("OnUpdate", function(self, elapsed)
         -- whether it or you chose the stop.
         local reached = HolyPriestForeverTravelQuest
         if reached and reached.id ~= nil then ns.autoDismissed[ns.AutoKey(reached)] = true end
+        -- You are there: the map pin the add-on placed for this stop goes too.
+        if reached then ns.ClearPinFor(reached) end
         ns.HideTravelArrow()
         return
     end
@@ -1794,6 +1796,15 @@ function ns.ClearStalePin(quest)
     HolyPriestForeverWaypoint = nil
 end
 
+-- Remove the map pin the add-on placed for this quest (never a pin the player set).
+function ns.ClearPinFor(quest)
+    local pin = HolyPriestForeverWaypoint
+    if type(pin) ~= "table" or not quest or pin.questID ~= quest.id then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if waypointMatches(pin) then C_Map.ClearUserWaypoint() end
+    HolyPriestForeverWaypoint = nil
+end
+
 -- Undo everything Navigate set up for this quest: the arrow, the route line,
 -- and any quest tracking or map pin the addon placed (never the player's own).
 function ns.StopNavigation(quest)
@@ -1801,11 +1812,7 @@ function ns.StopNavigation(quest)
     if ns.travelAuto then ns.autoDismissed[ns.AutoKey(quest)] = true end
     ns.HideTravelArrow(quest.id)
     clearNativeNavigation(quest.id)
-    local pin = HolyPriestForeverWaypoint
-    if type(pin) == "table" and pin.questID == quest.id then
-        if not (InCombatLockdown and InCombatLockdown()) and waypointMatches(pin) then C_Map.ClearUserWaypoint() end
-        HolyPriestForeverWaypoint = nil
-    end
+    ns.ClearPinFor(quest)
     if HolyPriestForeverMapRouteQuest and HolyPriestForeverMapRouteQuest.id == quest.id then
         HolyPriestForeverMapRouteQuest = nil
         ns.ClearMapRoute()
