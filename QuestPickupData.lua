@@ -1,4 +1,4 @@
--- Generated from QuestieDB 1.1.14 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.md.
+-- Generated from QuestieDB 1.1.14 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
 local _, ns = ...
 ns.QuestPickups = {
     [947] = {

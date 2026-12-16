@@ -81,7 +81,7 @@ def main(force=False):
             shutil.copy2(staging / name, ADDON / name)
         licence = source / "LICENSE.md"
         if licence.exists():
-            shutil.copy2(licence, ADDON / "QuestieDB-LICENSE.md")
+            shutil.copy2(licence, ADDON / "QuestieDB-LICENSE.txt")
 
     print(f"\nUpdated quest data to QuestieDB {result['version']}: "
           f"{result['added']} new quests, {result['removed']} removed.")

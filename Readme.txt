@@ -31,7 +31,7 @@ Enable World markers in Route to show WoW's in-world marker for a tracked quest 
 
 Nearby pickups use WoW quest markers and a built-in selection of QuestieDB Forever quest starts, including Priest class quests. Quests for other classes and repeatable turn-ins are left out. Suggestions check your level, faction, race and prerequisites, and, where a quest needs them, your profession skill, reputation, a learned spell, an active parent quest, and quests that rule each other out. A quest is held back when the game cannot confirm one of these. Questie itself is not needed. Navigate sets WoW's tracked map waypoint on supported maps.
 
-Quest pickup and hand-in data is adapted from QuestieDB 1.1.6 (Forever), https://github.com/Questie/QuestieDB/releases/tag/v1.1.6. See QuestieDB-LICENSE.md and gpl-3.0.md for credits and license terms. The quest data ships inside the add-on: newer data arrives with add-on updates, and the Quest data card in Prep shows the version you have.
+Quest pickup and hand-in data is adapted from QuestieDB 1.1.6 (Forever), https://github.com/Questie/QuestieDB/releases/tag/v1.1.6. See QuestieDB-LICENSE.txt and LICENSE for credits and license terms. The quest data ships inside the add-on: newer data arrives with add-on updates, and the Quest data card in Prep shows the version you have.
 
 To keep a copy of your character and quest snapshot, select Copy snapshot and press Ctrl+C. You can load it with Import from WoW in the separate offline Windows planner.
 

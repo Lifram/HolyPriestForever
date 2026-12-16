@@ -135,7 +135,7 @@ def main(source, out_dir):
                 row = "{" + ",".join(map(str, fields)) + ("," + extra if extra else "") + "}"
                 pickups.setdefault(map_id, {})[(quest_id, name, x, y)] = row
 
-    header = f"-- Generated from QuestieDB {db.version} Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.md.\n"
+    header = f"-- Generated from QuestieDB {db.version} Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.\n"
     out = Path(out_dir)
     previous_version, previous_quests = installed_data(out)
     with (out / "QuestPickupData.lua").open("w", encoding="utf-8", newline="\n") as f:

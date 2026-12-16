@@ -223,7 +223,7 @@ local function wandTip(data)
     return "Aim for " .. target.name .. ". Compare the finished price with the cost of crafting it."
 end
 
--- Dungeon and training advice follows the Wowhead Holy Priest leveling guide (see AGENTS.md).
+-- Dungeon and training advice follows the Wowhead Holy Priest leveling guide.
 local function knowsSpellName(name)
     local find = C_SpellBook and C_SpellBook.FindSpellBookSlotForSpell
     if not find then return false end
