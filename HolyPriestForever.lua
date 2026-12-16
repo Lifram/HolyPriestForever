@@ -2275,9 +2275,15 @@ do
             end
         end
         if talentActive then return end
+        local bagCue = priest and not blocked and not arrival and ns.BagQuests.Cue()
         if not blocked and arrival then
             setLauncherCue("trainer", "Trainer nearby",
                 arrival.title, "Shift-left-click to dismiss.", useTravelCue)
+        elseif bagCue then
+            setLauncherCue("bag", bagCue.title, bagCue.detail, bagCue.hint, function()
+                bagCue.action()
+                refreshAmbient()
+            end)
         elseif not blocked and nearby and mapID ~= dismissedMap
             and not (HolyPriestForeverRumors and HolyPriestForeverRumors[mapID]) then
             setLauncherCue("rumor", "Nearby rumor",
@@ -2365,7 +2371,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
         return
     end
     if event and talentEvents[event] then talentDirty = true end
-    if event and (talentEvents[event] or event == "PLAYER_REGEN_DISABLED" or event == "ZONE_CHANGED_NEW_AREA") then
+    ns.BagQuests.Changed(event)
+    if event and (talentEvents[event] or event == "PLAYER_REGEN_DISABLED" or event == "ZONE_CHANGED_NEW_AREA"
+        or event == "BAG_UPDATE_DELAYED" or event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN") then
         refreshAmbient()
     end
     local turnedInID = event == "QUEST_TURNED_IN" and public((...)) or nil

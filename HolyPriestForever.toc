@@ -4,7 +4,7 @@
 ## Version: 2.28.0
 ## X-License: GPL-3.0
 ## IconTexture: Interface\AddOns\HolyPriestForever\PriestIcon
-## SavedVariablesPerCharacter: HolyPriestForeverStyle, HolyPriestForeverPinned, HolyPriestForeverWaypoint, HolyPriestForeverPinnedQuestID, HolyPriestForeverRumors, HolyPriestForeverLastBlockedAction, HolyPriestForeverReadTalent, HolyPriestForeverAutoTrack, HolyPriestForeverQuestDataSeen
+## SavedVariablesPerCharacter: HolyPriestForeverStyle, HolyPriestForeverPinned, HolyPriestForeverWaypoint, HolyPriestForeverPinnedQuestID, HolyPriestForeverRumors, HolyPriestForeverLastBlockedAction, HolyPriestForeverReadTalent, HolyPriestForeverAutoTrack, HolyPriestForeverQuestDataSeen, HolyPriestForeverBagSeen
 
 Core.lua
 MapRoute.lua
@@ -15,6 +15,7 @@ Route.lua
 Companion.lua
 QuestPickupData.lua
 DungeonQuestData.lua
+BagQuests.lua
 QuestDiscovery.lua
 Brain.lua
 Talents.lua
