@@ -1,4 +1,4 @@
--- Generated from QuestieDB 1.1.14 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.md.
+-- Generated from QuestieDB 1.1.15 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.md.
 local _, ns = ...
 ns.DungeonQuests = {
     ["Alcaz Prison"] = {
@@ -135,6 +135,9 @@ ns.DungeonQuests = {
         {92457, "Starving Arcane", true},
         {92458, "Heart of Disruption", true},
         {92489, "Power Overwhelming", true},
+        {96603, "Unstable Magic", true},
+        {96609, "A Taste of Home", true},
+        {96812, "Thicker Than Water", true},
         {96984, "Heart of Disruption", true},
         {96986, "The Grave Knight", true},
         {96987, "Opportunistic Education", true},
@@ -281,21 +284,6 @@ ns.DungeonQuests = {
         {1142, "Mortality Wanes", true},
         {1144, "Willix the Importer", true},
         {1221, "Blueleaf Tubers", true},
-    },
-    ["Ruins of Lordaeron"] = {
-        {92401, "A Frightened Request", true},
-        {92415, "Remember That I Love You", true},
-        {92421, "Light's Justice", true},
-        {92422, "The Wrath of Rath'mael", true},
-        {95189, "Crest of Lordaeron", true},
-        {95195, "Bloodied Insignia", true},
-        {95204, "Crest of Lordaeron", true},
-        {95216, "The New Plague", true},
-        {95250, "Abominable Creatures", true},
-        {97288, "Unending Torment", true},
-        {97289, "Unending Torment", true},
-        {97291, "Unending Torment", true},
-        {97292, "Unending Torment", true},
     },
     ["Scarlet Monastery"] = {
         {1048, "Into The Scarlet Monastery", true},
@@ -460,7 +448,6 @@ ns.DungeonAreas = {
     ["Ragefire Chasm"] = 2437,
     ["Razorfen Downs"] = 722,
     ["Razorfen Kraul"] = 1717,
-    ["Ruins of Lordaeron"] = 16611,
     ["Scarlet Monastery"] = 796,
     ["Scholomance"] = 2057,
     ["Shadowfang Keep"] = 209,
