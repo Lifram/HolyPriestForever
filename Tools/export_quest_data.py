@@ -83,7 +83,7 @@ def extra_table(quest):
 
 def main(source, out_dir):
     db = QuestieDB(source)
-    pickups, turn_ins, dungeons = {}, {}, {}
+    pickups, turn_ins, dungeons, start_items = {}, {}, {}, {}
     counts = dict(quests=0, other_class=0, unverifiable=0)
     for quest_id in db.quest_ids():
         quest = db.quest(quest_id)
@@ -101,6 +101,10 @@ def main(source, out_dir):
             plain = not any(quest[k] for k in ("requiredSourceItems", "availableStartingWith",
                                                  "requiredRanks", "disabledByQuest"))
             dungeons.setdefault(dungeon, []).append((quest_id, title, plain))
+
+        # Items in the bags that begin this quest ("This Item Begins a Quest"), for the bag check.
+        for item_id in ids(element(quest["startedBy"], 3)):
+            start_items.setdefault(item_id, (quest_id, minimum if isinstance(minimum, int) else 0))
 
         finishers = ids(element(quest["finishedBy"], 1))
         if len(finishers) == 1:
@@ -148,6 +152,9 @@ def main(source, out_dir):
         f.write("}\nns.QuestTurnIns = {\n")
         for quest_id, (name, map_id, x, y) in sorted(turn_ins.items()):
             f.write(f"    [{quest_id}] = {{{lua_string(name)},{map_id},{x},{y}}},\n")
+        f.write("}\n-- Item ID = {quest it begins, required level}.\nns.QuestStartItems = {\n")
+        for item_id, (quest_id, minimum) in sorted(start_items.items()):
+            f.write(f"    [{item_id}] = {{{quest_id},{minimum}}},\n")
         f.write("}\n")
     with (out / "DungeonQuestData.lua").open("w", encoding="utf-8", newline="\n") as f:
         f.write(header + "local _, ns = ...\nns.DungeonQuests = {\n")
@@ -177,7 +184,7 @@ def main(source, out_dir):
     print(f"QuestieDB {db.version}: {counts['quests']} quests, {counts['other_class']} for other classes, "
           f"{counts['unverifiable']} with unverifiable requirements")
     print(f"Wrote {rows} pickup rows on {len(pickups)} maps, {len(turn_ins)} turn-ins, "
-          f"{sum(len(v) for v in dungeons.values())} dungeon quests to {out}")
+          f"{sum(len(v) for v in dungeons.values())} dungeon quests, {len(start_items)} quest-starting items to {out}")
     if previous_quests:
         print(f"Compared with the previous data (QuestieDB {previous_version}): {added} new quests, {removed} removed")
     return dict(version=db.version, previous=previous_version, added=added, removed=removed)
