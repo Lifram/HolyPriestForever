@@ -119,6 +119,49 @@ local function elsewhereCandidate(data, ctx)
     }
 end
 
+-- Nothing to do here: the busiest town of the zone with the most quests for your
+-- level. Low score, so it only leads when nothing nearer is worth doing.
+local function zoneCandidate(data, ctx)
+    for _, zone in ipairs(ctx.nextZones or {}) do
+        local name = ctx.zoneName and ctx.zoneName(zone.mapID) or ""
+        local quest = ns.ZoneStop(zone, name)
+        if not (ctx.dismissed and ctx.dismissed(quest)) and not (data.skipped and data.skipped[quest.id]) then
+            local place = name ~= "" and name or "the next zone"
+            return {
+                kind = "zone", quest = quest, score = 20,
+                short = "Next: " .. place,
+                sentence = ("Nothing left to solo here; %s has about %s for you. Start at %s."):format(
+                    place, plural(zone.count, "quest", "quests"), quest.title),
+            }
+        end
+    end
+end
+
+-- Last resort, so the guide never stands still: a solo quest in your log that is a
+-- little off your level. Below your level beats above it; dungeon and group quests,
+-- and anything far too high, are never picked.
+local function offLevelCandidate(data)
+    local best, bestScore
+    for _, quest in ipairs(data.quests and data.quests.active or {}) do
+        local gap = number(quest.level) and number(data.level) and quest.level - data.level
+        local solo = not quest.groupQuest and not (ns.DungeonOf and ns.DungeonOf(quest.id))
+        if gap and solo and quest.location and gap <= 3 and gap >= -10
+            and not (data.skipped and data.skipped[quest.id]) then
+            local score = gap <= 0 and 10 + gap / 2 or 6 - gap
+            if not bestScore or score > bestScore then best, bestScore = quest, score end
+        end
+    end
+    if not best then return nil end
+    local gap = best.level - data.level
+    return {
+        kind = "offlevel", quest = best, score = bestScore,
+        short = gap > 0 and "A bit above you" or "Quick and easy",
+        sentence = gap > 0 and ("Nothing at your level nearby; %s is %s above you, so take care."):format(
+                best.title, plural(gap, "level", "levels"))
+            or ("Nothing at your level nearby; %s is quick work for you."):format(best.title),
+    }
+end
+
 -- A dungeon you can run whose givers you have not visited yet. The pickup list is a
 -- reference catalogue, not proof that an NPC offers the quest to you now, so the
 -- guide never walks you there by itself; it mentions it, and Navigate on the
@@ -168,9 +211,10 @@ function Brain.Decide(data, route, ctx)
         routeCandidate(data, route),
         pickupCandidate(data),
         elsewhereCandidate(data, ctx),
+        zoneCandidate(data, ctx),
     }
     local best
-    for i = 1, 3 do
+    for i = 1, 4 do
         local option = candidates[i]
         if option and not (ctx.dismissed and ctx.dismissed(option.quest)) then
             -- Keep going where you are going unless something is clearly better.
@@ -178,8 +222,12 @@ function Brain.Decide(data, route, ctx)
             if not best or option.score > best.score then best = option end
         end
     end
+    if not best then
+        local option = offLevelCandidate(data)
+        if option and not (ctx.dismissed and ctx.dismissed(option.quest)) then best = option end
+    end
     -- Dungeon prep is worth a mention only when this zone has nothing left for you.
-    if not best or best.kind == "elsewhere" then ctx.dungeonNote = dungeonNote(data, ctx) end
+    if not best or best.kind ~= "route" and best.kind ~= "pickup" then ctx.dungeonNote = dungeonNote(data, ctx) end
     local notes, urgent = errands(data, ctx)
     if not best then
         if #notes == 0 then return nil end
@@ -223,7 +271,10 @@ local function dungeonSummary(data)
     dungeonCache = { level = data.level, mapID = data.mapID, at = now, list = ok and list or nil }
     return dungeonCache.list
 end
-function Brain.ForgetDungeons() dungeonCache = nil end
+function Brain.ForgetDungeons()
+    dungeonCache = nil
+    if ns.ForgetZones then ns.ForgetZones() end
+end
 
 function Brain.Context(data, extra)
     local ctx = extra or {}
@@ -234,5 +285,10 @@ function Brain.Context(data, extra)
     ctx.freeSlots = slotsOK and free or nil
     if ns.KnowsSpell then ctx.trainer = Brain.TrainerDue(data.level, ns.KnowsSpell) end
     if ns.ReadDungeonChecklist and ns.DungeonQuests then ctx.dungeons = dungeonSummary(data) end
+    if ns.NextZones then
+        local zonesOK, zones = pcall(ns.NextZones, data)
+        ctx.nextZones = zonesOK and zones or nil
+    end
+    ctx.zoneName = ns.util and ns.util.mapName
     return ctx
 end

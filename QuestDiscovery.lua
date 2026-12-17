@@ -226,6 +226,53 @@ function ns.RankQuestZones(data, mapIDs)
     return ranked
 end
 
+-- Levelling zones by map ID, from the level you can start them.
+local LEVEL_ZONES = {
+    Alliance = { {10, 1436, 1432, 1439}, {18, 1433, 1439}, {22, 1431, 1437, 1440},
+        {30, 1434, 1417, 1443}, {40, 1446, 1444, 1425}, {50, 1449, 1448, 1422} },
+    Horde = { {10, 1413, 1421}, {18, 1442, 1424}, {22, 1440, 1424, 1441},
+        {30, 1434, 1417, 1443}, {40, 1446, 1444, 1425}, {50, 1449, 1448, 1422} },
+}
+
+-- The zones for your level, then the bands either side, ranked by how many quests
+-- you could pick up there (see RankQuestZones). Empty below level 10 or off the list.
+local zoneCache
+function ns.ForgetZones() zoneCache = nil end
+function ns.NextZones(data)
+    -- Reading a few hundred catalogue rows: at most every 10 s, or after a quest change.
+    local now = GetTime and GetTime() or 0
+    if zoneCache and zoneCache.level == data.level and zoneCache.faction == data.faction
+        and zoneCache.mapID == data.mapID and now - zoneCache.at < 10 then return zoneCache.list end
+    local list = ns.RankZonesForLevel(data)
+    zoneCache = { level = data.level, faction = data.faction, mapID = data.mapID, at = now, list = list }
+    return list
+end
+function ns.RankZonesForLevel(data)
+    local bands = LEVEL_ZONES[data.faction]
+    if not (bands and type(data.level) == "number") then return {} end
+    local current
+    for index, band in ipairs(bands) do
+        if data.level >= band[1] then current = index end
+    end
+    if not current then return {} end
+    local candidates, listed = {}, {}
+    for _, index in ipairs({ current, current - 1, current + 1 }) do
+        for i = 2, #(bands[index] or {}) do
+            local mapID = bands[index][i]
+            if not listed[mapID] then listed[mapID] = true; candidates[#candidates + 1] = mapID end
+        end
+    end
+    return ns.RankQuestZones(data, candidates)
+end
+
+-- A guide stop for a ranked zone: its busiest town. The ID is not a quest ID, so the
+-- trip uses a map pin and the arrow, and arriving there dismisses this zone.
+function ns.ZoneStop(zone, zoneName)
+    local giver = zone.giver
+    return { id = "zone:" .. zone.mapID, title = giver.name, pickup = true, zoneStop = true,
+        location = { mapID = zone.mapID, name = zoneName or "", x = giver.x, y = giver.y } }
+end
+
 local dungeonOffers
 local function indexDungeonOffers()
     local offers = {}
