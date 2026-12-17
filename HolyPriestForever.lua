@@ -575,31 +575,53 @@ local function routeCards(data, route)
         count(noSpot, "without a map spot", "without a map spot")
         local why = #parts > 0 and ("Nothing to solo right now. In your log: " .. table.concat(parts, ", ") .. ".")
             or "Your log has no quest to work on."
+        -- Levelling zones by map ID, from the level you can start them.
         local zones = {
-            Alliance = { {10, "Westfall, Loch Modan or Darkshore"}, {18, "Redridge Mountains or Darkshore"},
-                {22, "Duskwood, Wetlands or Ashenvale"}, {30, "Stranglethorn Vale, Arathi Highlands or Desolace"},
-                {40, "Tanaris, Feralas or The Hinterlands"}, {50, "Un'Goro Crater, Felwood or Western Plaguelands"} },
-            Horde = { {10, "The Barrens or Silverpine Forest"}, {18, "Stonetalon Mountains or Hillsbrad Foothills"},
-                {22, "Ashenvale, Hillsbrad Foothills or Thousand Needles"}, {30, "Stranglethorn Vale, Arathi Highlands or Desolace"},
-                {40, "Tanaris, Feralas or The Hinterlands"}, {50, "Un'Goro Crater, Felwood or Western Plaguelands"} },
+            Alliance = { {10, 1436, 1432, 1439}, {18, 1433, 1439}, {22, 1431, 1437, 1440},
+                {30, 1434, 1417, 1443}, {40, 1446, 1444, 1425}, {50, 1449, 1448, 1422} },
+            Horde = { {10, 1413, 1421}, {18, 1442, 1424}, {22, 1440, 1424, 1441},
+                {30, 1434, 1417, 1443}, {40, 1446, 1444, 1425}, {50, 1449, 1448, 1422} },
         }
-        local where
+        local candidates
         for _, row in ipairs(zones[data.faction] or {}) do
-            if type(data.level) == "number" and data.level >= row[1] then where = row[2] end
+            if type(data.level) == "number" and data.level >= row[1] then candidates = { unpack(row, 2) } end
         end
-        if where then why = why .. "\nPick up new quests in " .. where .. "." end
+        -- Rank them by how many quests you could pick up there now.
+        local ranked = candidates and ns.RankQuestZones and ns.RankQuestZones(data, candidates) or {}
+        local best = ranked[1]
+        local nextZone
+        if best then
+            local others = {}
+            for index = 2, #ranked do others[#others + 1] = mapName(ranked[index].mapID) .. " " .. ranked[index].count end
+            why = why .. ("\nBest next: %s, about %d quest%s to pick up%s."):format(mapName(best.mapID), best.count,
+                best.count == 1 and "" or "s", #others > 0 and (" (" .. table.concat(others, ", ") .. ")") or "")
+            local giver = best.giver
+            local destination = { title = giver.name, location = { mapID = best.mapID, name = mapName(best.mapID), x = giver.x, y = giver.y } }
+            nextZone = card("Next zone", mapName(best.mapID),
+                (giver.nearby > 1 and ("Start at %s: %d of them begin nearby."):format(giver.name, giver.nearby)
+                    or ("Start at %s."):format(giver.name))
+                    .. ("\n%s · %.1f, %.1f"):format(mapName(best.mapID), giver.x * 100, giver.y * 100), "mint")
+            -- Like the trainer card: a map pin and the arrow, since an offer cannot be quest-tracked.
+            nextZone.actionLabel = "Navigate"
+            nextZone.action = function() ns.nav.navigate(destination) end
+        elseif candidates then
+            local names = {}
+            for _, mapID in ipairs(candidates) do names[#names + 1] = mapName(mapID) end
+            why = why .. "\nPick up new quests in " .. table.concat(names, ", ") .. "."
+        end
+        local where = candidates
         if dungeon > 0 then why = why .. "\nOr run a dungeon: " .. dungeon .. (dungeon == 1 and " quest waits" or " quests wait") .. " there." end
         if next(skippedStops) then
             local empty = card("Quest route", "No suggested stop", why .. "\nRestore skipped stops to consider them again.", "amber")
             empty.routeEmpty = true
-            return {empty}
+            return { empty, nextZone }
         end
         local empty = card("Quest route", "No suggested stop", why, "amber")
         if dungeon > 0 or where then
             empty.actionLabel = "Dungeon quests"
             empty.action = function() if ns.OpenDungeonChecklist then ns.OpenDungeonChecklist() end end
         end
-        return { empty }
+        return { empty, nextZone }
     end
 
     local cards = {}

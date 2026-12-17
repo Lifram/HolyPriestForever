@@ -167,6 +167,65 @@ function ns.FindNearbyPickup(data)
     if ok and pickup then return pickup, score end
 end
 
+-- Where to go next when nothing nearby fits: for each zone, how many quests in the
+-- catalogue this character could pick up there, and the giver who offers the most.
+-- An estimate (the catalogue is not proof an NPC offers them live), so it only ranks zones.
+function ns.RankQuestZones(data, mapIDs)
+    if not (data.level and C_QuestLog and C_QuestLog.IsOnQuest and C_QuestLog.IsQuestFlaggedCompleted) then return {} end
+    local questLog = C_QuestLog
+    local function isComplete(id)
+        local state = read(questLog.IsQuestFlaggedCompleted, id)
+        if type(state) ~= "boolean" then return UNKNOWN_COMPLETION end
+        return state
+    end
+    local fits = pickupRequirements(data, isComplete)
+    local ranked = {}
+    for _, mapID in ipairs(mapIDs) do
+        local counted, givers, count = {}, {}, 0
+        for _, row in ipairs(ns.QuestPickups and ns.QuestPickups[mapID] or {}) do
+            local id = row[1]
+            if not counted[id] and fits(row, 2) and read(questLog.IsOnQuest, id) == false
+                and isComplete(id) == false and read(questLog.IsQuestTrivial, id) ~= true then
+                counted[id] = true
+                count = count + 1
+                local key = row[5] .. "@" .. row[7] .. "," .. row[8]
+                local giver = givers[key]
+                if not giver then
+                    giver = { name = row[5], x = row[7], y = row[8], count = 0 }
+                    givers[key] = giver
+                end
+                giver.count = giver.count + 1
+            end
+        end
+        if count > 0 then
+            -- The busiest town: givers within about a town's width of each other count together.
+            local best
+            for _, giver in pairs(givers) do
+                giver.nearby = 0
+                for _, other in pairs(givers) do
+                    local dx, dy = giver.x - other.x, giver.y - other.y
+                    if dx * dx + dy * dy <= .05 * .05 then giver.nearby = giver.nearby + other.count end
+                end
+            end
+            for _, giver in pairs(givers) do
+                if not best or giver.nearby > best.nearby or giver.nearby == best.nearby
+                    and (giver.count > best.count or giver.count == best.count and giver.name < best.name) then
+                    best = giver
+                end
+            end
+            ranked[#ranked + 1] = { mapID = mapID, count = count, giver = best }
+        end
+    end
+    -- Most quests first; on a tie, the zone you are in, then the listed order.
+    for index, zone in ipairs(ranked) do zone.order = index end
+    table.sort(ranked, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        if (a.mapID == data.mapID) ~= (b.mapID == data.mapID) then return a.mapID == data.mapID end
+        return a.order < b.order
+    end)
+    return ranked
+end
+
 local dungeonOffers
 local function indexDungeonOffers()
     local offers = {}
