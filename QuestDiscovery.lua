@@ -138,9 +138,30 @@ local function findPickup(data)
             end
         end
     end
-    -- QuestPickupData is a reference catalogue for checklists. It is not
-    -- evidence that an NPC currently offers a quest on this character.
-    -- Route suggestions must be limited to quest offers WoW exposes live.
+    -- WoW only lists quest-line starts live, so givers of ordinary quests (Dun Modr's)
+    -- never show up there. Fill in from the catalogue, but only for givers close by
+    -- (within about 300 yards): cheap to check, and talking to one who has nothing for
+    -- you rules them out (ns.GiverIsEmpty) until a hand-in or a new level.
+    data.laterNearby = nil
+    if type(data.mapWidth) == "number" and type(data.mapHeight) == "number" and type(data.level) == "number"
+        and ns.QuestPickups then
+        local fits = pickupRequirements(data, isComplete)
+        local laterYards
+        for _, row in ipairs(ns.QuestPickups[data.mapID] or {}) do
+            local id, title, level, _, starter, _, x, y = unpack(row)
+            local dx, dy = (x - data.x) * data.mapWidth, (y - data.y) * data.mapHeight
+            local yards = math.sqrt(dx * dx + dy * dy)
+            if yards <= 300 and not (ns.GiverIsEmpty and ns.GiverIsEmpty(starter)) and eligible(id) then
+                if fits(row, 2) then
+                    consider(id, title, level, x, y, starter)
+                elseif level > data.level + 2 and fits(row, 6) and (not laterYards or yards < laterYards) then
+                    -- Worth a mention, so you know the guide saw it: too high for now.
+                    laterYards = yards
+                    data.laterNearby = { title = title, level = level, starter = starter }
+                end
+            end
+        end
+    end
     local giver = best and namedOffers[best.id]
     if giver and math.abs(best.location.x - giver.x) <= .002 and math.abs(best.location.y - giver.y) <= .002 then
         best.starter = giver.starter
@@ -156,6 +177,35 @@ local function findPickup(data)
         end
     end
     return best, bestScore
+end
+
+-- Givers you talked to who offered nothing: skipped by the catalogue fill-in above
+-- until a hand-in or a new level could unlock something. Keyed by NPC name.
+local emptyGivers = {}
+function ns.GiverIsEmpty(name) return name ~= nil and emptyGivers[name] == true end
+do
+    local watcher = CreateFrame("Frame")
+    for _, event in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP" }) do
+        pcall(watcher.RegisterEvent, watcher, event)
+    end
+    watcher:SetScript("OnEvent", function(_, event)
+        if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" then
+            emptyGivers = {}
+            return
+        end
+        local name = UnitName and public(UnitName("npc"))
+        if type(name) ~= "string" or name == "" then return end
+        local count
+        if event == "QUEST_DETAIL" then
+            count = 1
+        elseif event == "QUEST_GREETING" then
+            count = read(GetNumAvailableQuests)
+        else
+            local offers = C_GossipInfo and read(C_GossipInfo.GetAvailableQuests)
+            count = type(offers) == "table" and #offers or nil
+        end
+        if type(count) == "number" then emptyGivers[name] = count == 0 or nil end
+    end)
 end
 
 -- Returns the pickup and its score (map distance plus level difference; lower is better).

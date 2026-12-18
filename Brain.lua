@@ -207,6 +207,12 @@ local function errands(data, ctx)
         notes[#notes + 1] = ("Low on drinks (%d): buy more at the next vendor."):format(prep.water)
     end
     if ctx.dungeonNote then notes[#notes + 1] = ctx.dungeonNote end
+    -- A giver right here whose quest is too high: say so, so it is clear the guide saw it.
+    local later = data.laterNearby
+    if later and later.title and number(later.level) then
+        notes[#notes + 1] = ("%s has %s (level %d) here: too high for now, come back later."):format(
+            later.starter or "A quest giver", later.title, later.level)
+    end
     if ctx.trainer then
         notes[#notes + 1] = ("New spells at your trainer: %s."):format(ctx.trainer)
     end
