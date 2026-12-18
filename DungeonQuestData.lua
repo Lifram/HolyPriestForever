@@ -31,8 +31,6 @@ ns.DungeonQuests = {
         {6565, "Allegiance to the Old Gods", true},
         {6921, "Amongst the Ruins", true},
         {6922, "Baron Aquanis", false},
-        {78916, "The Heart of the Void", true},
-        {78917, "The Heart of the Void", true},
     },
     ["Blackmaw Hold"] = {
         {92065, "Blackmaw Reclamation", true},
@@ -87,7 +85,6 @@ ns.DungeonQuests = {
         {4362, "The Fate of the Kingdom", true},
         {4363, "The Princess's Surprise", true},
         {7201, "The Last Element", true},
-        {7604, "A Binding Contract", true},
         {9015, "The Challenge", true},
         {82062, "Ever After", true},
         {97197, "Fragment of the Firelands", true},
@@ -126,7 +123,6 @@ ns.DungeonQuests = {
         {6502, "Drakefire Amulet", true},
         {6569, "Oculus Illusions", true},
         {6602, "Blood of the Black Dragon Champion", true},
-        {7761, "Blackhand's Command", true},
         {8995, "Mea Culpa, Lord Valthalak", true},
         {98325, "Blood and Thunder", true},
     },
@@ -145,7 +141,6 @@ ns.DungeonQuests = {
     },
     ["Dire Maul"] = {
         {1193, "A Broken Trap", true},
-        {1318, "Unfinished Gordok Business", true},
         {5518, "The Gordok Ogre Suit", true},
         {5519, "The Gordok Ogre Suit", true},
         {5525, "Free Knot!", true},
@@ -153,7 +148,6 @@ ns.DungeonQuests = {
         {7429, "Free Knot!", true},
         {7441, "Pusillin and the Elder Azj'Tordin", true},
         {7461, "The Madness Within", true},
-        {7462, "The Treasure of the Shen'dralar", true},
         {7481, "Elven Legends", true},
         {7482, "Elven Legends", true},
         {7483, "Libram of Rapidity", true},
@@ -169,7 +163,6 @@ ns.DungeonQuests = {
         {8948, "Anthion's Old Friend", true},
         {8949, "Falrin's Vendetta", true},
         {8950, "The Instigator's Enchantment", true},
-        {84555, "Nostro's Compendium", true},
         {98685, "Libram of Binding", true},
     },
     ["Excavation Site: Wetlands"] = {
@@ -210,14 +203,6 @@ ns.DungeonQuests = {
         {2952, "The Sparklematic 5200!", true},
         {2953, "More Sparklematic Action", true},
         {2962, "The Only Cure is More Green Glow", true},
-        {4601, "The Sparklematic 5200!", true},
-        {4602, "The Sparklematic 5200!", true},
-        {4603, "More Sparklematic Action", true},
-        {4604, "More Sparklematic Action", true},
-        {4605, "The Sparklematic 5200!", true},
-        {4606, "The Sparklematic 5200!", true},
-        {80324, "The Mad King", true},
-        {80325, "The Mad King", true},
     },
     ["Hall of Thanes"] = {
         {96393, "Old Ironforge Incursion", true},
@@ -227,7 +212,6 @@ ns.DungeonQuests = {
     },
     ["Krol'dok Stronghold"] = {
         {94968, "Eye of Mugg", true},
-        {94969, "Krol'dok No More!", true},
         {94972, "Tome of Twilight", true},
         {94973, "Krol'dok Moulding", true},
         {94974, "Key Ingredients", true},
@@ -239,7 +223,6 @@ ns.DungeonQuests = {
         {94984, "Tome of Twilight", true},
         {94997, "Lingering Essence", true},
         {94998, "Curios of Curiosity", true},
-        {95056, "Krol'dok No More!", true},
         {96771, "Vengeance of the Highborne", true},
     },
     ["Maraudon"] = {
@@ -339,7 +322,6 @@ ns.DungeonQuests = {
         {3446, "Into the Depths", true},
         {3447, "Secret of the Circle", true},
         {3528, "The God Hakkar", false},
-        {8733, "Eranikus, Tyrant of the Dream", true},
     },
     ["The Deadmines"] = {
         {166, "The Defias Brotherhood", true},

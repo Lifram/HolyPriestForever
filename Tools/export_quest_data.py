@@ -5,6 +5,7 @@ The output folder defaults to the add-on folder (the parent of this Tools folder
 
 Rules, chosen for a Priest and for what the add-on can check in game (QuestDiscovery.lua):
   * Quests for other classes are left out; classless and Priest quests are kept.
+  * Quests the Questie add-on hides on Forever are left out (Tools/questie_blacklist.py).
   * Only quests started by an NPC with a known spawn point are listed as pickups.
   * Requirements the add-on checks live are written to the row's "extra" table:
       x exclusiveTo, b breadcrumbForQuestId, p parentQuest, u availableUntilCompleted,
@@ -21,6 +22,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
 from questiedb import QuestieDB, element  # noqa: E402
+from questie_blacklist import forever_hidden  # noqa: E402
 
 PRIEST = 16  # class bitmask bit for Priest
 REPEATABLE = 1  # specialFlags bit
@@ -81,10 +83,13 @@ def extra_table(quest):
     return "{" + ",".join(parts) + "}" if parts else ""
 
 
-def main(source, out_dir):
+def main(source, out_dir, hidden=None):
     db = QuestieDB(source)
+    if hidden is None:
+        hidden, where = forever_hidden()
+        print(f"Questie hides {len(hidden)} quests on Forever (from {where})")
     pickups, turn_ins, dungeons, start_items = {}, {}, {}, {}
-    counts = dict(quests=0, other_class=0, unverifiable=0)
+    counts = dict(quests=0, other_class=0, unverifiable=0, hidden=0)
     for quest_id in db.quest_ids():
         quest = db.quest(quest_id)
         title, level, minimum = quest["name"], quest["questLevel"], quest["requiredLevel"]
@@ -94,6 +99,12 @@ def main(source, out_dir):
         counts["quests"] += 1
         if not for_priest(quest):
             counts["other_class"] += 1
+            continue
+        # Questie's own Forever blacklist: quests Forever does not offer are left out,
+        # and quests it keeps off the map (library books and the like) are no pickups.
+        shown = hidden.get(quest_id)
+        if shown is True:
+            counts["hidden"] += 1
             continue
 
         dungeon = DUNGEON_AREAS.get(quest["zoneOrSort"])
@@ -113,6 +124,8 @@ def main(source, out_dir):
                 (map_id, (x, y)), = points.items()
                 turn_ins[quest_id] = (name, map_id, x, y)
 
+        if shown == "map":
+            continue
         extra = extra_table(quest)
         if extra is None:
             counts["unverifiable"] += 1
@@ -182,7 +195,7 @@ def main(source, out_dir):
         f.write(f'ns.QuestDataInfo = {{ version = {lua_string(db.version)}, updated = {today}, '
                 f'checked = {today}, added = {added}, removed = {removed} }}\n')
     print(f"QuestieDB {db.version}: {counts['quests']} quests, {counts['other_class']} for other classes, "
-          f"{counts['unverifiable']} with unverifiable requirements")
+          f"{counts['unverifiable']} with unverifiable requirements, {counts['hidden']} not offered on Forever")
     print(f"Wrote {rows} pickup rows on {len(pickups)} maps, {len(turn_ins)} turn-ins, "
           f"{sum(len(v) for v in dungeons.values())} dungeon quests, {len(start_items)} quest-starting items to {out}")
     if previous_quests:

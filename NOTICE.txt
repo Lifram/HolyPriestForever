@@ -9,6 +9,8 @@ version 3. The full text is in `LICENSE`. It comes with no warranty.
 
 - **QuestieDB** (GPL-3.0): quest pickup, hand-in, dungeon quest and trainer data.
   https://github.com/Questie/QuestieDB. See `QuestieDB-LICENSE.txt`.
+- **Questie** (GPL-3.0): its quest blacklist decides which quests Forever does not
+  offer, so they are left out of the data. https://github.com/Questie/Questie
 - **Lodestar** (MIT, (c) 2026 Ludovico Cellentani): dungeon entrance positions and
   level ranges. See `Lodestar-LICENSE.txt`.
 - Leveling advice follows the Wowhead Holy Priest leveling guide:
