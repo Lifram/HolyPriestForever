@@ -2000,6 +2000,18 @@ do
         "QUEST_ACCEPTED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD"}) do
         pcall(advicePanel.RegisterEvent, advicePanel, event)
     end
+    -- The close events do not always pair with the one that opened the panel (greeting,
+    -- then quest text, then walking off), so also close it once no NPC is being talked to.
+    advicePanel:SetScript("OnUpdate", function(self, elapsed)
+        self.sinceCheck = (self.sinceCheck or 0) + elapsed
+        if self.sinceCheck < .25 then return end
+        self.sinceCheck = 0
+        if UnitExists and public(UnitExists("npc")) ~= true
+            and not (QuestFrame and QuestFrame:IsShown()) and not (GossipFrame and GossipFrame:IsShown()) then
+            source = nil
+            self:Hide()
+        end
+    end)
     advicePanel:SetScript("OnEvent", function(_, event)
         if event == "GOSSIP_CLOSED" and source ~= "GOSSIP_SHOW" then return end
         if event == "QUEST_FINISHED" and source ~= "QUEST_DETAIL" then return end
