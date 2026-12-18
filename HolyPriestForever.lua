@@ -531,16 +531,21 @@ local function pickupIsCloser(data, stop)
 end
 
 local routeUI = {}
--- The next stop in another zone, hand-ins first.
+-- The next stop in another zone: the closest one, a hand-in counting as a bit
+-- closer, and one across the sea only when nothing on this continent is left.
 function ns.ElsewhereStop(data)
+    local best, bestCost
     for _, list in ipairs({ data.quests.ready, data.quests.active }) do
         for _, quest in ipairs(list) do
             if not quest.currentZone and quest.location and not skippedStops[quest.id]
                 and ns.QuestFitsRoute(data, quest, quest.ready) then
-                return quest
+                local yards = ns.TravelYards and ns.TravelYards(data, quest.location)
+                local cost = yards == math.huge and 1e9 or (yards or 5000) * (quest.ready and .7 or 1)
+                if not bestCost or cost < bestCost then best, bestCost = quest, cost end
             end
         end
     end
+    return best
 end
 
 local function routeCards(data, route)

@@ -103,6 +103,13 @@ local function pickupCandidate(data)
     local short = count > 1 and (count .. " new quests") or "New quest nearby"
     local sentence = count > 1 and ("%s offers %d quests at your level."):format(quest.starter or "A quest giver", count)
         or ("%s is available at your level."):format(quest.title or "A quest")
+    -- Close by (same town): collect it now, before heading out, so you do not
+    -- come back for it later.
+    if yards and yards < 150 then
+        score = score + 15
+        short = count > 1 and short or "Grab it while here"
+        sentence = sentence .. " Collect it before you head out."
+    end
     return { kind = "pickup", quest = quest, score = score, short = short, sentence = sentence }
 end
 
@@ -111,11 +118,15 @@ local function elsewhereCandidate(data, ctx)
     if not (quest and quest.location) then return nil end
     local zone = quest.location.name ~= "" and quest.location.name or "another zone"
     local score = (quest.ready and 42 or 34) + levelFit(data, quest.level)
+    -- Across the sea: only worth it when this continent has nothing for you.
+    local far = ctx.travel and ctx.travel(quest.location) == math.huge
+    if far then score = score - 20 end
+    local title = quest.title or "Your next quest"
     return {
         kind = "elsewhere", quest = quest, score = score,
         short = "Next: " .. zone,
-        sentence = quest.ready and ("Nothing left here; a hand-in waits in %s."):format(zone)
-            or ("Nothing left here; your next quest is in %s."):format(zone),
+        sentence = (quest.ready and "Nothing left here; hand in %s in %s." or "Nothing left here; %s is in %s.")
+            :format(title, zone) .. (far and " It is a long trip, across the sea." or ""),
     }
 end
 
@@ -128,7 +139,7 @@ local function zoneCandidate(data, ctx)
         if not (ctx.dismissed and ctx.dismissed(quest)) and not (data.skipped and data.skipped[quest.id]) then
             local place = name ~= "" and name or "the next zone"
             return {
-                kind = "zone", quest = quest, score = 20,
+                kind = "zone", quest = quest, score = zone.far and 12 or 20,
                 short = "Next: " .. place,
                 sentence = ("Nothing left to solo here; %s has about %s for you. Start at %s."):format(
                     place, plural(zone.count, "quest", "quests"), quest.title),
@@ -290,5 +301,11 @@ function Brain.Context(data, extra)
         ctx.nextZones = zonesOK and zones or nil
     end
     ctx.zoneName = ns.util and ns.util.mapName
+    if ns.TravelYards then
+        ctx.travel = function(location)
+            local ok, yards = pcall(ns.TravelYards, data, location)
+            return ok and yards or nil
+        end
+    end
     return ctx
 end

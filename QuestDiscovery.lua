@@ -167,6 +167,17 @@ function ns.FindNearbyPickup(data)
     if ok and pickup then return pickup, score end
 end
 
+-- Yards from you to a place, through world positions so it works across zones.
+-- math.huge when it is on another continent; nil when the game cannot tell.
+function ns.TravelYards(data, location)
+    local here = data and ns.WorldPosition and ns.WorldPosition(data.mapID, data.x, data.y)
+    local there = location and ns.WorldPosition and ns.WorldPosition(location.mapID, location.x, location.y)
+    if not (here and there) then return nil end
+    if here.continent ~= there.continent then return math.huge end
+    local dx, dy = here.x - there.x, here.y - there.y
+    return math.sqrt(dx * dx + dy * dy)
+end
+
 -- Where to go next when nothing nearby fits: for each zone, how many quests in the
 -- catalogue this character could pick up there, and the giver who offers the most.
 -- An estimate (the catalogue is not proof an NPC offers them live), so it only ranks zones.
@@ -187,14 +198,18 @@ function ns.RankQuestZones(data, mapIDs)
             if not counted[id] and fits(row, 2) and read(questLog.IsOnQuest, id) == false
                 and isComplete(id) == false and read(questLog.IsQuestTrivial, id) ~= true then
                 counted[id] = true
-                count = count + 1
                 local key = row[5] .. "@" .. row[7] .. "," .. row[8]
                 local giver = givers[key]
                 if not giver then
                     giver = { name = row[5], x = row[7], y = row[8], count = 0 }
                     givers[key] = giver
                 end
-                giver.count = giver.count + 1
+                -- At most three per giver: one NPC with a long list of event or mission
+                -- quests (Duskwood's Field Captain) must not outweigh a real town.
+                if giver.count < 3 then
+                    giver.count = giver.count + 1
+                    count = count + 1
+                end
             end
         end
         if count > 0 then
@@ -213,13 +228,15 @@ function ns.RankQuestZones(data, mapIDs)
                     best = giver
                 end
             end
-            ranked[#ranked + 1] = { mapID = mapID, count = count, giver = best }
+            local far = ns.TravelYards(data, { mapID = mapID, x = best.x, y = best.y }) == math.huge
+            ranked[#ranked + 1] = { mapID = mapID, count = count, giver = best, far = far }
         end
     end
-    -- Most quests first; on a tie, the zone you are in, then the listed order.
-    for index, zone in ipairs(ranked) do zone.order = index end
+    -- Most quests first, but a zone across the sea needs clearly more to be worth the
+    -- boat; on a tie, the zone you are in, then the listed order.
+    for index, zone in ipairs(ranked) do zone.order, zone.worth = index, zone.count * (zone.far and .6 or 1) end
     table.sort(ranked, function(a, b)
-        if a.count ~= b.count then return a.count > b.count end
+        if a.worth ~= b.worth then return a.worth > b.worth end
         if (a.mapID == data.mapID) ~= (b.mapID == data.mapID) then return a.mapID == data.mapID end
         return a.order < b.order
     end)
