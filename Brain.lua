@@ -46,6 +46,13 @@ local function travelCost(yards)
     return yards and math.min(yards / 40, 20) or 8
 end
 
+-- A place the arrow can point at: WoW sometimes knows only the zone of an objective.
+local function hasSpot(quest)
+    local place = quest and quest.location
+    return place and number(place.x) and number(place.y) and place.x >= 0 and place.x <= 1
+        and place.y >= 0 and place.y <= 1 and not (place.x == 0 and place.y == 0)
+end
+
 local function sameStop(a, b)
     return a and b and a.id ~= nil and a.id == b.id
         and (a.ready and true or false) == (b.ready and true or false)
@@ -61,8 +68,12 @@ local function levelFit(data, level)
 end
 
 local function routeCandidate(data, route)
-    local stop = route and route.stops and route.stops[1]
-    if not (stop and stop.quest and stop.quest.location) then return nil end
+    -- The first stop the arrow can point at; one with no spot is left to the journal.
+    local stop
+    for _, candidate in ipairs(route and route.stops or {}) do
+        if candidate.quest and hasSpot(candidate.quest) then stop = candidate; break end
+    end
+    if not stop then return nil end
     local quest = stop.quest
     local yards = stop.distance or yardsTo(data, quest.location)
     local score = 60 - travelCost(yards) + levelFit(data, quest.level)
@@ -115,7 +126,7 @@ end
 
 local function elsewhereCandidate(data, ctx)
     local quest = ctx.elsewhere
-    if not (quest and quest.location) then return nil end
+    if not hasSpot(quest) then return nil end
     local zone = quest.location.name ~= "" and quest.location.name or "another zone"
     local score = (quest.ready and 42 or 34) + levelFit(data, quest.level)
     -- Across the sea: only worth it when this continent has nothing for you.
@@ -156,7 +167,7 @@ local function offLevelCandidate(data)
     for _, quest in ipairs(data.quests and data.quests.active or {}) do
         local gap = number(quest.level) and number(data.level) and quest.level - data.level
         local solo = not quest.groupQuest and not (ns.DungeonOf and ns.DungeonOf(quest.id))
-        if gap and solo and quest.location and gap <= 3 and gap >= -10
+        if gap and solo and hasSpot(quest) and gap <= 3 and gap >= -10
             and not (data.skipped and data.skipped[quest.id]) then
             local score = gap <= 0 and 10 + gap / 2 or 6 - gap
             if not bestScore or score > bestScore then best, bestScore = quest, score end

@@ -538,6 +538,7 @@ function ns.ElsewhereStop(data)
     for _, list in ipairs({ data.quests.ready, data.quests.active }) do
         for _, quest in ipairs(list) do
             if not quest.currentZone and quest.location and not skippedStops[quest.id]
+                and validPosition(quest.location.x, quest.location.y)
                 and ns.QuestFitsRoute(data, quest, quest.ready) then
                 local yards = ns.TravelYards and ns.TravelYards(data, quest.location)
                 local cost = yards == math.huge and 1e9 or (yards or 5000) * (quest.ready and .7 or 1)
