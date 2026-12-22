@@ -229,6 +229,13 @@ function ns.UpdateTravelArrow()
     end
     areaAt = nil
     arrowHolder:Show()
+    -- Where the main roads are known, point along them and count the yards that way.
+    -- Arriving is still judged by the place itself, above.
+    local way, yards = ns.RoadPath(mapID, x, y, place)
+    if way then
+        local aimX, aimY = ns.PointAlong(way, 55)
+        north, west, distance = aimX - here.x, aimY - here.y, yards
+    end
     local facing = GetPlayerFacing and public(GetPlayerFacing())
     if type(facing) == "number" then
         local offset = (math.atan2(west, north) - facing) % (2 * math.pi)

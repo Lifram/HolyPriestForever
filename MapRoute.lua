@@ -91,28 +91,42 @@ function ns.DrawMapRoute(quest)
         destinationX, destinationY = onShownMap(ns.WorldPosition(place.mapID, place.x, place.y))
     end
     if type(startX) ~= "number" or type(destinationX) ~= "number" then return end
-    -- Clip the leg to the map (Liang-Barsky). A clipped end runs to the map's edge.
-    local dx0, dy0 = destinationX - startX, destinationY - startY
-    local first, last = 0, 1
-    for _, edge in ipairs({ { -dx0, startX }, { dx0, 1 - startX }, { -dy0, startY }, { dy0, 1 - startY } }) do
-        local p, q = edge[1], edge[2]
-        if p == 0 then
-            if q < 0 then return end
-        else
-            local r = q / p
-            if p < 0 then
-                if r > last then return end
-                if r > first then first = r end
-            elseif r < first then
-                return
-            elseif r < last then
-                last = r
-            end
+    -- The points the line runs through: you, the bends of the road if one leads there, the place.
+    local points = { { startX, startY } }
+    local spot = playerMap == place.mapID and public(C_Map.GetPlayerMapPosition(playerMap, "player"))
+    local spotX, spotY = spot and public(spot.x), spot and public(spot.y)
+    local way = validPosition(spotX, spotY) and ns.RoadPath(playerMap, spotX, spotY, place)
+    if way and topLeft and way.continent == topLeft.continent then
+        for index = 2, #way - 1 do
+            local x, y = onShownMap({ continent = way.continent, x = way[index].x, y = way[index].y })
+            if x then points[#points + 1] = { x, y } end
         end
     end
-    local startClipped, offMap = first > 0, last < 1
-    startX, startY, destinationX, destinationY =
-        startX + dx0 * first, startY + dy0 * first, startX + dx0 * last, startY + dy0 * last
+    points[#points + 1] = { destinationX, destinationY }
+    -- Clip each leg to the map (Liang-Barsky). A clipped end runs to the map's edge.
+    local function clipped(x0, y0, x1, y1)
+        local dx, dy, first, last = x1 - x0, y1 - y0, 0, 1
+        for _, edge in ipairs({ { -dx, x0 }, { dx, 1 - x0 }, { -dy, y0 }, { dy, 1 - y0 } }) do
+            local p, q = edge[1], edge[2]
+            if p == 0 then
+                if q < 0 then return end
+            else
+                local r = q / p
+                if p < 0 then first = math.max(first, r) else last = math.min(last, r) end
+                if first > last then return end
+            end
+        end
+        return x0 + dx * first, y0 + dy * first, x0 + dx * last, y0 + dy * last
+    end
+    local function outside(x, y) return x < 0 or x > 1 or y < 0 or y > 1 end
+    local startClipped, offMap = outside(startX, startY), outside(destinationX, destinationY)
+    local legs = {}
+    for index = 2, #points do
+        local from, to = points[index - 1], points[index]
+        local x0, y0, x1, y1 = clipped(from[1], from[2], to[1], to[2])
+        if x0 then legs[#legs + 1] = { x0, y0, x1, y1 } end
+    end
+    if #legs == 0 then return end
     local width, height = canvas:GetSize()
     if type(width) ~= "number" or type(height) ~= "number" or width <= 0 or height <= 0 then return end
     local routeFrame = HolyPriestForeverMapRouteFrame
@@ -184,21 +198,23 @@ function ns.DrawMapRoute(quest)
         end
     end
     -- Canvas coordinates: X right, Y up (negative from TOPLEFT).
-    local sourceX, sourceY = startX * width, -startY * height
-    local dx, dy = destinationX * width - sourceX, -destinationY * height - sourceY
-    local length = math.sqrt(dx * dx + dy * dy)
+    local length = 0
+    for _, leg in ipairs(legs) do
+        leg.x, leg.y = leg[1] * width, -leg[2] * height
+        leg.dx, leg.dy = leg[3] * width - leg.x, -leg[4] * height - leg.y
+        leg.from, leg.size = length, math.sqrt(leg.dx * leg.dx + leg.dy * leg.dy)
+        length = length + leg.size
+    end
     -- Leave the player arrow and the end pin uncovered.
     local unit = 1 / math.max(.1, canvas:GetScale())
     local skipStart, skipEnd = startClipped and 0 or 10 * unit, offMap and 0 or 11 * unit
     if length <= skipStart + skipEnd + 4 * unit then return end
-    local trim = skipStart / length
-    sourceX, sourceY = sourceX + dx * trim, sourceY + dy * trim
-    dx, dy = dx * (1 - (skipStart + skipEnd) / length), dy * (1 - (skipStart + skipEnd) / length)
     length = length - skipStart - skipEnd
     -- Sizes in canvas units (see unit above), so the line looks the same at any map zoom.
     local spacing = math.max(9 * unit, length / 150)  -- clear gaps: reads as a dotted route
     local count = math.floor(length / spacing) + 1
     local segments = routeFrame.segments
+    local current = 1  -- the leg the dots have reached
     for index = 1, math.max(count, #segments) do
         local segment = segments[index]
         if index <= count then
@@ -214,7 +230,11 @@ function ns.DrawMapRoute(quest)
                 segments[index] = segment
             end
             local t = count > 1 and (index - 1) / (count - 1) or 0
-            local x, y = sourceX + dx * t, sourceY + dy * t
+            local along = skipStart + length * t
+            while legs[current + 1] and along > legs[current].from + legs[current].size do current = current + 1 end
+            local leg = legs[current]
+            local share = leg.size > 0 and math.min(1, (along - leg.from) / leg.size) or 0
+            local x, y = leg.x + leg.dx * share, leg.y + leg.dy * share
             segment.edge:SetSize(6 * unit, 6 * unit)
             segment.fill:SetSize(4 * unit, 4 * unit)
             for _, texture in ipairs({ segment.edge, segment.fill }) do
