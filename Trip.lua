@@ -133,6 +133,11 @@ function ns.TripKey(quest)
     return ("%s:%.4f:%.4f"):format(tostring(place.mapID), place.x or 0, place.y or 0)
 end
 function ns.TripIsAuto() return ns.trip ~= nil and ns.trip.auto == true end
+-- "on", "off", or "paused": on, but waiting while you follow a stop you picked.
+function ns.GuideState()
+    if not HolyPriestForeverAutoTrack then return "off" end
+    return ns.trip and not ns.trip.auto and "paused" or "on"
+end
 -- The quest the map line shows: a "Show on map" preview, else the trip.
 function ns.RouteLineQuest() return ns.mapPreview or (ns.trip and ns.trip.quest) end
 function ns.RedrawMapLine()
@@ -200,6 +205,7 @@ function ns.StartTrip(quest, options)
     local trip = { quest = quest, key = key, auto = options.auto == true, queue = quest.queue }
     ns.trip = trip
     ns.ShowTravelArrow()
+    if ns.OnNavigationChanged then ns.OnNavigationChanged() end
     local resumes = not options.auto and HolyPriestForeverAutoTrack and " Your route resumes when you get there." or ""
     if not options.forceMapPin and canTrack(quest) then
         local tracked, changed = trackQuest(quest, true)
@@ -293,11 +299,22 @@ end
 -- The player picked another quest in WoW's objective tracker: the arrow and the map route
 -- follow it as a trip of their own, instead of pointing at the old stop. The add-on's own
 -- tracking sets the arrow first, so it never lands here as a change.
+-- WoW also moves its tracking by itself around a hand-in, a new quest or a login. That is
+-- not your pick: keep the trip, and put the tracking back on it.
 function ns.FollowTracker()
     if InCombatLockdown and InCombatLockdown() then return end
     local ok, id = pcall(trackedQuestID)
-    local current = ns.trip and ns.trip.quest
+    local trip = ns.trip
+    local current = trip and trip.quest
     if not ok or type(id) ~= "number" or (current and current.id == id) then return end
+    if ns.questChangedAt and GetTime() - ns.questChangedAt < 1 then
+        if current and canTrack(current) and C_QuestLog and C_QuestLog.IsOnQuest
+            and public(C_QuestLog.IsOnQuest(current.id)) == true then
+            local tracked, changed = trackQuest(current, true)
+            if tracked and changed then trip.tracked = true end
+        end
+        return
+    end
     local data = ns.journal.snapshot(true, false)
     local quests = data and data.quests
     local chosen

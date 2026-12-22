@@ -698,6 +698,26 @@ local function routeCards(data, route)
     return cards
 end
 
+-- While you follow a stop you picked, it leads the page, so the journal and the arrow
+-- name the same quest; the route waits below it.
+function routeUI.withYourPick(cards)
+    if ns.GuideState() ~= "paused" then return cards end
+    local quest = ns.trip.quest
+    for i, entry in ipairs(cards) do
+        if entry.quest and quest.id ~= nil and entry.quest.id == quest.id then table.remove(cards, i); break end
+    end
+    local detail = quest.ready and "Hand in this quest for its reward." or "The arrow is taking you here."
+    local entry = card("Your pick", quest.title, detail .. "\nThe guide is paused until you arrive, or press Back to route.",
+        "mint", quest)
+    if type(quest.id) == "number" then
+        entry.routeStop = true
+    else
+        entry.quest, entry.actionLabel, entry.action = nil, "Back to route", function() ns.SkipCurrent() end
+    end
+    table.insert(cards, 1, entry)
+    return cards
+end
+
 local function prepCards(data)
     local prep = data.prep
     local waterTitle, waterNote, waterAccent = "Check your water", "The add-on could not confirm your usable drinks. Check your bags before heading in.", "amber"
@@ -1029,6 +1049,7 @@ autoToggle:SetHitRectInsets(0, -100, 0, 0)
 local autoLabel = text(autoToggle, "GameFontHighlight")
 autoLabel:SetPoint("LEFT", autoToggle, "RIGHT", 2, 0)
 autoLabel:SetText("Guide")
+autoToggle.label = autoLabel
 local copy = button("Copy snapshot", 146, 30, "BOTTOMLEFT", 20, 15)
 local footerShown, refresh
 
@@ -1218,7 +1239,13 @@ local function updateQuestButtons()
         end
     end
 end
-ns.OnNavigationChanged = updateQuestButtons
+function ns.OnNavigationChanged()
+    updateQuestButtons()
+    -- The Route page names the trip, so redraw it once the change has settled.
+    if routeUI.redrawing or not (frame:IsShown() and C_Timer and C_Timer.After) then return end
+    routeUI.redrawing = true
+    C_Timer.After(0, function() refresh(); routeUI.redrawing = nil end)
+end
 
 local expandedPickupID
 function routeUI.makeControls(view)
@@ -1741,6 +1768,7 @@ refresh = function(turnedInID)
     -- setting, so it sits with Playstyle in the Prep tab's footer.
     autoToggle:SetShown(showsRoute and data ~= nil)
     autoToggle:SetChecked(HolyPriestForeverAutoTrack == true)
+    autoToggle.label:SetText(ns.GuideState() == "paused" and "Guide (paused)" or "Guide")
     autoToggle:ClearAllPoints()
     autoToggle:SetPoint("BOTTOMLEFT", 20, 17)
     markersToggle:SetShown(selected == "Prep" and data ~= nil and worldMarkers ~= nil)
@@ -1780,7 +1808,7 @@ refresh = function(turnedInID)
     if selected == "Quests" then
         renderCards(routeUI.searchCards(data) or questCards(data.quests), worldMarkers)
     elseif selected == "Route" then
-        renderCards(routeCards(data, route), worldMarkers)
+        renderCards(routeUI.withYourPick(routeCards(data, route)), worldMarkers)
     elseif selected == "Rumors" then
         renderCards(rumorCards(data.mapID))
     elseif selected == "Session" then
@@ -2101,7 +2129,10 @@ local function launcherTooltip(self)
         GameTooltip:AddLine(cue.hint, 1, .82, 0)
     end
     GameTooltip:AddLine("Click to open the journal.", 1, 1, 1)
-    GameTooltip:AddLine("Right-click to turn the guide " .. (HolyPriestForeverAutoTrack and "off" or "on") .. ".", 1, 1, 1)
+    local state = ns.GuideState()
+    GameTooltip:AddLine(state == "on" and "The guide is on." or state == "off" and "The guide is off."
+        or "The guide is paused: you picked " .. ns.trip.quest.title .. ".", 1, .82, 0, true)
+    GameTooltip:AddLine("Right-click to turn it " .. (state == "off" and "on" or "off") .. ".", 1, 1, 1)
     GameTooltip:Show()
 end
 
@@ -2390,6 +2421,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
     if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" or event == "PLAYER_LEVEL_UP" then
         ns.Brain.ForgetDungeons()
     end
+    if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" or event == "PLAYER_ENTERING_WORLD" then
+        ns.questChangedAt = GetTime()
+    end
     if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         local addon, action = ...
         if public(addon) == "HolyPriestForever" and type(public(action)) == "string" then
@@ -2398,7 +2432,14 @@ frame:SetScript("OnEvent", function(self, event, ...)
         return
     end
     if event == "USER_WAYPOINT_UPDATED" or event == "SUPER_TRACKING_CHANGED" then
-        if event == "USER_WAYPOINT_UPDATED" then refreshAmbient() else ns.FollowTracker() end
+        if event == "USER_WAYPOINT_UPDATED" then
+            refreshAmbient()
+        elseif C_Timer and C_Timer.After then
+            -- The quest event behind a change WoW made can arrive just after it.
+            C_Timer.After(.3, ns.FollowTracker)
+        else
+            ns.FollowTracker()
+        end
         updateQuestButtons()
         return
     end
