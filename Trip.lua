@@ -268,6 +268,10 @@ ns.autoDismissed = {}
 function ns.AutoKey(quest)
     return quest.id .. (quest.pickup and ":pickup" or quest.ready and ":hand-in" or ":objective")
 end
+function ns.SetHandedIn(questID, done)
+    if type(questID) ~= "number" then return end
+    ns.autoDismissed[questID .. ":hand-in"], ns.autoDismissed[questID .. ":objective"] = done, done
+end
 function ns.AutoNavigate(data, route)
     if not (data and data.quests) or (InCombatLockdown and InCombatLockdown()) then return end
     local trip = ns.trip

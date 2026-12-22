@@ -2459,6 +2459,12 @@ frame:SetScript("OnEvent", function(self, event, ...)
         skippedStops[turnedInID] = nil
         if lastSkipped and lastSkipped.id == turnedInID then lastSkipped = nil end
         ns.HideTravelArrow(turnedInID)
+        -- WoW's log still lists the quest for a moment: do not guide back to it.
+        ns.SetHandedIn(turnedInID, true)
+    elseif event == "QUEST_ACCEPTED" then
+        -- A repeatable quest taken again. Some clients send the log index before the quest ID.
+        local first, second = ...
+        ns.SetHandedIn(public(second or first), nil)
     end
     -- Finishing the objectives turns the trip into a hand-in instead of ending it.
     -- (Opening the map also fires QUEST_LOG_UPDATE, so a hand-in trip must not stop here.)

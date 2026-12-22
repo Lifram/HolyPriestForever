@@ -198,6 +198,16 @@ function ns.UpdateTravelArrow()
     -- One short word under the number: the zone when it is elsewhere, else the step.
     if otherZone and place.name ~= "" then state = place.name end
     if distance <= arrivalYards then
+        if ns.TripIsAuto() and not ns.trip.approached then
+            -- The guide picked a stop you already stand at (the same NPC's next quest):
+            -- no second "You have arrived". Counts as reached, so it ends on the next frame.
+            arrivedAt = GetTime() - 60
+            arrowHolder:Hide()
+            arrowTag:Hide()
+            arrowDistance:SetText("")
+            arrowState:SetText("")
+            return
+        end
         arrivedAt = arrivedAt or GetTime()
         arrowHolder:Hide()
         arrowDistance:SetText("You have arrived")
@@ -205,6 +215,7 @@ function ns.UpdateTravelArrow()
         return
     end
     arrivedAt = nil
+    ns.trip.approached = true
     -- An objective is an area, not a point: inside it, stop pointing at its centre.
     -- The arrow comes back if you leave (wider exit radius so it never flickers).
     if state == "Objective" and not otherZone and not dungeon then
