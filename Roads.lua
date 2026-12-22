@@ -31,6 +31,8 @@ ns.Roads = {
               88.1,55.2, 89.2,54.3, 89.4,51.5, 89.3,48.75 },
             -- The trail to the Zoram Strand
             { 25.45,31.7, 23.8,31.4, 22.1,32.0, 20.0,29.8, 17.8,25.4, 17.8,19.6, 17.1,19.3 },
+            -- The trail to Thistlefur Village
+            { 31.4,46.8, 31.1,45.7, 31.2,44.4, 32.8,41.2, 33.6,37.7, 34.2,35.2, 35.6,32.9, 36.7,33.5, 37.0,35.0 },
         },
         camps = {
             { 73.2, 61.2, 150 },  -- Splintertree Post
@@ -44,7 +46,7 @@ ns.Roads = {
 -- A yard off the road counts as this many on it; a yard through a camp as many more.
 -- Lower the first and ways cut over ridges at bends; raise the second and they leave the
 -- road through cliffs and lakes to avoid a camp.
-local offRoad, throughCamp = 2, 1
+local offRoad, throughCamp = 2.3, 1
 local sqrt, max, min = math.sqrt, math.max, math.min
 
 local function length(ax, ay, bx, by) return sqrt((bx - ax) ^ 2 + (by - ay) ^ 2) end
