@@ -48,7 +48,9 @@ local arrowSheet = "Interface\\AddOns\\HolyPriestForever\\TravelArrowSheet"
 local arrowFrames, arrowColumns = 32, 8
 local arrowHolder = CreateFrame("Frame", nil, arrowFrame)
 arrowHolder:SetSize(112, 72)  -- compact HUD cue; the text below stays narrower than the arrow
-arrowHolder:SetPoint("TOP")
+-- Lowered to leave a gap under the label above it; the label itself stays put, clear of
+-- WoW's zone names.
+arrowHolder:SetPoint("TOP", 0, -8)
 local arrowArt = arrowHolder:CreateTexture(nil, "ARTWORK")
 arrowArt:SetAllPoints()
 arrowArt:SetTexture(arrowSheet)
@@ -67,7 +69,7 @@ arrowState:SetShadowOffset(1, -1)
 arrowState:SetTextColor(colors.muted[1], colors.muted[2], colors.muted[3], .8)
 -- Says why the arrow points where it does: a trip you chose, not the route.
 local arrowTag = arrowFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-arrowTag:SetPoint("BOTTOM", arrowHolder, "TOP", 0, -10)
+arrowTag:SetPoint("BOTTOM", arrowHolder, "TOP", 0, -2)
 arrowTag:SetShadowOffset(1, -1)
 arrowTag:SetWidth(150)
 arrowTag:SetWordWrap(false)
