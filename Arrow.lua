@@ -9,7 +9,7 @@ local public, validPosition, colors, playerMap = util.public, util.validPosition
 local arrowFrame = CreateFrame("Frame", "HolyPriestForeverTravelArrow", UIParent)
 arrowFrame:SetSize(170, 140)
 -- Below the band where WoW shows zone names and error messages.
-arrowFrame:SetPoint("TOP", UIParent, "TOP", 0, -235)
+arrowFrame:SetPoint("TOP", UIParent, "TOP", 0, -250)
 arrowFrame:SetFrameStrata("MEDIUM")
 arrowFrame:SetClampedToScreen(true)
 arrowFrame:SetMovable(true)
