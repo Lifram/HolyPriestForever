@@ -1,10 +1,18 @@
 # Once a day: if QuestieDB has a newer release, rebuild the quest data, raise the
 # add-on version, and publish it. Players get it as a normal add-on update.
+# Tools/check_quest_data.py looks at the result first: if a file does not load or the data
+# jumped, the run fails and nothing is published. When a big change is real, run this by hand
+# (Actions, Quest data, Run workflow) with "accept a big change" ticked.
 name: Quest data
 on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+    inputs:
+      accept_changes:
+        description: Accept a big change in the quest data (files that do not load are still refused)
+        type: boolean
+        default: false
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -26,12 +34,23 @@ jobs:
           python -I Tools/update_quest_data.py
           after=$(version)
           echo "QuestieDB $before -> $after"
-          if [ -n "$after" ] && [ "$before" != "$after" ]; then
+          if [ -z "$after" ]; then
+            echo "The new data has no QuestieDB version."; exit 1
+          elif [ "$before" != "$after" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "questiedb=$after" >> "$GITHUB_OUTPUT"
           else
             git checkout -- .   # an unchanged check leaves nothing to publish
           fi
+      # Every day, also without new data, so a check that broke shows before it is needed.
+      - name: Check that the add-on loads and the quest data did not jump
+        env:
+          ACCEPT: ${{ inputs.accept_changes && '--accept-changes' || '' }}
+        run: |
+          set -euo pipefail
+          echo "lupa==2.8 --hash=sha256:8cf4f064a0e5531afce2d7d750120c10c10f9529139af6ca6150d13151034398" > "$RUNNER_TEMP/lupa.txt"
+          pip install --quiet --only-binary :all: --require-hashes -r "$RUNNER_TEMP/lupa.txt"
+          python -I Tools/check_quest_data.py $ACCEPT
       - name: Raise the add-on version, commit and tag
         if: steps.data.outputs.changed == 'true'
         id: tag
@@ -46,7 +65,7 @@ jobs:
           git add -A
           git commit -m "Quest data: QuestieDB ${{ steps.data.outputs.questiedb }}"
           git tag -a "v$next" -m "Quest data updated to QuestieDB ${{ steps.data.outputs.questiedb }}"
-          git push origin HEAD --follow-tags
+          git push --atomic origin HEAD --follow-tags
       - name: Publish
         if: steps.data.outputs.changed == 'true'
         uses: BigWigsMods/packager@v2

@@ -1,4 +1,4 @@
-"""Update the quest data if a newer QuestieDB exists, then bring up Battle.net to press Play.
+"""Download the newest add-on version from GitHub, then bring up Battle.net to press Play.
 
 Runs without a window (pythonw). Messages go to Tools/update.log. Any failure,
 including being offline, is logged and the game still starts.
@@ -28,9 +28,8 @@ def main():
         log.write(f"\n== {datetime.now():%Y-%m-%d %H:%M} ==\n")
         sys.stdout = sys.stderr = log
         try:
-            import update_quest_data
-            update_quest_data.TIMEOUT = 15
-            update_quest_data.main()
+            import download_update
+            download_update.update()
         except Exception as error:
             print(f"Update skipped: {error}")
         finally:

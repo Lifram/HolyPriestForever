@@ -3,6 +3,8 @@
 Usage:  python -I update_quest_data.py [--force]
 Only data is read from the download; none of its code is run. The previous data
 files are kept in Tools/backups/<old version>/ so an update can be undone.
+The daily GitHub job runs this. On your own PC use download_update.py, which takes the
+finished data from GitHub: building it here as well makes the two copies clash.
 """
 from pathlib import Path
 import json
@@ -21,7 +23,7 @@ RELEASES = "https://api.github.com/repos/Questie/QuestieDB/releases/latest"
 DATA_FILES = ("QuestPickupData.lua", "DungeonQuestData.lua")
 
 
-TIMEOUT = 60  # seconds; the play launcher lowers it so being offline never delays the game
+TIMEOUT = 60  # seconds
 
 
 def fetch(url, accept="application/octet-stream"):
