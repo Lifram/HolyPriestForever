@@ -130,9 +130,23 @@ local function ring(graph, x, y, step, seen, visit)
     end
 end
 
+-- Where a spot joins the roads around it: further out only if none are near.
+local function jointsAt(graph, x, y)
+    local seen, joints = {}, {}
+    for step = 0, 12 do
+        if joints[1] and step > 3 then break end
+        ring(graph, x, y, step, seen, function(segment)
+            local px, py, t = onSegment(segment, x, y)
+            joints[#joints + 1] = { x = px, y = py, t = t, segment = segment, cost = offCost(graph, px, py, x, y) }
+        end)
+    end
+    return joints
+end
+
 -- For one destination: the cheapest way there from every road point. Your own position
 -- only has to be joined to it, so walking costs next to nothing.
-local function waysTo(graph, x, y)
+-- pause: called now and then, to spread the search over several frames.
+local function waysTo(graph, x, y, pause)
     local ways = { x = x, y = y, graph = graph, following = {}, via = {}, leave = {}, joint = {} }
     local cost, heapCost, heapNode, count = {}, {}, {}, 0
     ways.cost = cost
@@ -160,22 +174,18 @@ local function waysTo(graph, x, y)
         if count > 0 then heapCost[at], heapNode[at] = last, lastNode end
         return value, node
     end
-    -- Join the destination to the roads around it: further out only if none are near.
-    local seen, found = {}, false
-    for step = 0, 12 do
-        if found and step > 3 then break end
-        ring(graph, x, y, step, seen, function(segment)
-            local px, py, t = onSegment(segment, x, y)
-            found = true
-            local joint = { x = px, y = py, t = t, cost = offCost(graph, px, py, x, y) }
-            ways.joint[segment] = joint
-            for node, share in pairs({ [segment.a] = t, [segment.b] = 1 - t }) do
-                local value = joint.cost + share * segment.cost
-                if value < (cost[node] or huge) then cost[node], ways.leave[node] = value, joint; push(value, node) end
-            end
-        end)
+    for _, joint in ipairs(jointsAt(graph, x, y)) do
+        local segment = joint.segment
+        ways.joint[segment] = joint
+        for node, share in pairs({ [segment.a] = joint.t, [segment.b] = 1 - joint.t }) do
+            local value = joint.cost + share * segment.cost
+            if value < (cost[node] or huge) then cost[node], ways.leave[node] = value, joint; push(value, node) end
+        end
     end
+    local turns = 0
     while count > 0 do
+        turns = turns + 1
+        if pause and turns % 100 == 0 then pause() end
         local value, node = pop()
         if value <= cost[node] then
             for _, link in ipairs(node.links) do
@@ -244,6 +254,92 @@ function ns.RoadPath(mapID, x, y, place)
         path.length = path.length + length(path[index - 1].x, path[index - 1].y, path[index].x, path[index].y)
     end
     return path, path.length
+end
+
+-- Walking distances, for choosing between stops. The roads are searched once from where you
+-- are; each stop then only has to be joined to that, and how it joins the roads is kept.
+local starts, stopJoints = {}, {}
+local function yardsAlong(start, there, straight)
+    local graph = start.graph
+    local key = graph.continent .. " " .. there.x .. " " .. there.y
+    local joints = stopJoints[key]
+    if not joints then joints = jointsAt(graph, there.x, there.y); stopJoints[key] = joints end
+    local best, yards = huge, straight
+    local from, first
+    for _, joint in ipairs(joints) do
+        local segment, target = joint.segment, start.joint[joint.segment]
+        local size = length(segment.a.x, segment.a.y, segment.b.x, segment.b.y)
+        local own = length(joint.x, joint.y, there.x, there.y)
+        if target then
+            local share = math.abs(target.t - joint.t)
+            local cost = joint.cost + share * segment.cost + target.cost
+            if cost < best then
+                best, first = cost, nil
+                yards = own + share * size + length(target.x, target.y, start.x, start.y)
+            end
+        end
+        for node, share in pairs({ [segment.a] = joint.t, [segment.b] = 1 - joint.t }) do
+            local cost = joint.cost + share * segment.cost + (start.cost[node] or huge)
+            if cost < best then best, first, from = cost, node, own + share * size end
+        end
+    end
+    if straight * offRoad < best and offCost(graph, start.x, start.y, there.x, there.y) <= best then return straight end
+    if not first then return yards end
+    yards = from
+    while start.following[first] do
+        local following = start.following[first]
+        yards, first = yards + length(first.x, first.y, following.x, following.y), following
+    end
+    local leave = start.leave[first]
+    return yards + length(first.x, first.y, leave.x, leave.y) + length(leave.x, leave.y, start.x, start.y)
+end
+
+local function searchFrom(here, pause)
+    local graph = roadGraph(here.continent)
+    if not graph then return end
+    if pause then pause() end
+    local start = waysTo(graph, here.x, here.y, pause)
+    table.insert(starts, 1, start)
+    starts[5] = nil
+    return start
+end
+
+-- Yards on foot between two places ({ mapID, x, y }): along the roads where they are the way
+-- to go, else straight. math.huge across the sea, nil when the game cannot tell.
+-- near: a search from this many yards away will do (you move, a stop does not).
+function ns.WayYards(from, to, near)
+    local here = from and ns.WorldPosition(from.mapID, from.x, from.y)
+    local there = to and ns.WorldPosition(to.mapID, to.x, to.y)
+    if not (here and there) then return nil end
+    if here.continent ~= there.continent then return huge end
+    local straight = length(here.x, here.y, there.x, there.y)
+    local graph = roadGraph(here.continent)
+    if not graph or straight < 60 then return straight end
+    -- Close by over open ground: no need for a road.
+    if straight < 200 and offCost(graph, here.x, here.y, there.x, there.y) < straight * offRoad + 2 * campSize then return straight end
+    local start, best
+    for _, known in ipairs(starts) do
+        local away = known.graph == graph and length(known.x, known.y, here.x, here.y) or huge
+        if away <= (near or 10) and (not best or away < best) then start, best = known, away end
+    end
+    start = start or searchFrom(here)
+    return yardsAlong(start, there, straight)
+end
+
+-- Search the roads from a place a little per call, one call a frame. True when it is done.
+local job, jobPlace
+function ns.PrepareWays(place)
+    if jobPlace ~= place then
+        jobPlace = place
+        job = coroutine.create(function()
+            local here = ns.WorldPosition(place.mapID, place.x, place.y)
+            if here then searchFrom(here, coroutine.yield) end
+        end)
+    end
+    local ok = coroutine.resume(job)
+    if ok and coroutine.status(job) ~= "dead" then return false end
+    job, jobPlace = nil, nil
+    return true
 end
 
 -- The tunnel this way enters within so many yards, or that you are in.

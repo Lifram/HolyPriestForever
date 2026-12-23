@@ -525,14 +525,14 @@ local function pickupIsCloser(data, stop)
     local distance = stop and stop.distance
     if not (pickup and pickup.level and location and type(distance) == "number" and not stop.ready
         and validPosition(data.x, data.y)) then return false end
-    local x = (location.x - data.x) * data.mapWidth
-    local y = (location.y - data.y) * data.mapHeight
-    return x * x + y * y < math.min(200, distance * .5) ^ 2
+    local yards = ns.TravelYards(data, location)
+    return yards ~= nil and yards < math.min(200, distance * .5)
 end
 
 local routeUI = {}
--- The next stop in another zone: the closest one, a hand-in counting as a bit
+-- The next stop in another zone: the closest one on foot, a hand-in counting as a bit
 -- closer, and one across the sea only when nothing on this continent is left.
+-- Then how many of your other stops are right beside it.
 function ns.ElsewhereStop(data)
     local best, bestCost
     for _, list in ipairs({ data.quests.ready, data.quests.active }) do
@@ -546,7 +546,19 @@ function ns.ElsewhereStop(data)
             end
         end
     end
-    return best
+    local also = 0
+    local spot = best and ns.WorldPosition(best.location.mapID, best.location.x, best.location.y)
+    for _, list in ipairs(spot and { data.quests.ready, data.quests.active } or {}) do
+        for _, quest in ipairs(list) do
+            local place = quest.location
+            if quest ~= best and place and place.mapID == best.location.mapID and not skippedStops[quest.id]
+                and validPosition(place.x, place.y) and ns.QuestFitsRoute(data, quest, quest.ready) then
+                local other = ns.WorldPosition(place.mapID, place.x, place.y)
+                if other and (other.x - spot.x) ^ 2 + (other.y - spot.y) ^ 2 <= 200 ^ 2 then also = also + 1 end
+            end
+        end
+    end
+    return best, also
 end
 
 local function routeCards(data, route)
@@ -632,7 +644,7 @@ local function routeCards(data, route)
         local place = stop.quest.location
         local detail = stop.ready and place and place.handIn and ("Speak to " .. place.handIn .. ".") or stopDetail(stop)
         if stop.distance then
-            detail = detail .. ("\nAbout %d yd straight-line %s."):format(math.floor(stop.distance + .5), index == 1 and "from you" or "from the previous stop")
+            detail = detail .. ("\nAbout %d yd on foot %s."):format(math.floor(stop.distance + .5), index == 1 and "from you" or "from the previous stop")
         end
         local entry = card(nil, stop.quest.title, detail, "amber", stop.quest)
         local reason = stop.reason
@@ -1194,8 +1206,14 @@ local autoOrigin
 HolyPriestForeverAutoTracker = CreateFrame("Frame", nil, UIParent)
 HolyPriestForeverAutoTrackElapsed = 0
 HolyPriestForeverAutoTracker:Hide()
+local preparing  -- the place the next decision is made from, while its road search runs
 HolyPriestForeverAutoTracker:SetScript("OnUpdate", function(_, elapsed)
     if not HolyPriestForeverAutoTrack or (InCombatLockdown and InCombatLockdown()) then return end
+    -- The road search for the next decision is spread over some frames, so walking stays smooth.
+    if preparing then
+        if ns.PrepareWays(preparing) then preparing = nil; refresh() end
+        return
+    end
     HolyPriestForeverAutoTrackElapsed = HolyPriestForeverAutoTrackElapsed + elapsed
     if HolyPriestForeverAutoTrackElapsed < 1 then return end
     HolyPriestForeverAutoTrackElapsed = 0
@@ -1204,7 +1222,7 @@ HolyPriestForeverAutoTracker:SetScript("OnUpdate", function(_, elapsed)
     local changedMap = not autoOrigin or autoOrigin.mapID ~= mapID
     if changedMap or not validPosition(autoOrigin.x, autoOrigin.y)
         or math.abs(x - autoOrigin.x) >= .02 or math.abs(y - autoOrigin.y) >= .02 then
-        refresh()
+        preparing = { mapID = mapID, x = x, y = y }
     end
 end)
 

@@ -279,8 +279,9 @@ function ns.AutoNavigate(data, route)
     local current = trip and trip.quest
     -- The brain weighs the route's next stop against a giver nearby, a stop in another
     -- zone and a dungeon's givers, and keeps the current stop unless one is clearly better.
+    local elsewhere, also = ns.ElsewhereStop(data)
     local pick = ns.Brain.Decide(data, route, ns.Brain.Context(data, {
-        elsewhere = ns.ElsewhereStop(data),
+        elsewhere = elsewhere, elsewhereAlso = also,
         current = current,
         dismissed = function(quest) return ns.autoDismissed[ns.AutoKey(quest)] end,
     }))

@@ -96,12 +96,13 @@ local function rankingReason(stop, distance, alternate, alternateDistance, radiu
     return "Matches your level."
 end
 
-local function chooseStop(stops, origin, width, height, radius)
+local function chooseStop(stops, origin, width, height, radius, yardsBetween)
     local best, bestDistance, bestScore = 1, nil, math.huge
     local closest, closestDistance, second, secondDistance
     for i, stop in ipairs(stops) do
         if stop.point then
-            local distance = math.sqrt(distanceSquared(origin, stop.point, width, height))
+            local distance = yardsBetween and yardsBetween(origin, stop.point)
+                or math.sqrt(distanceSquared(origin, stop.point, width, height))
             local cluster, turnIn, objective, level = routeBonuses(stop, distance, radius)
             local score = distance - cluster - turnIn - objective - level
             if score < bestScore then
@@ -135,6 +136,12 @@ function ns.BuildSmartRoute(data, maxStops)
     local height = withYards and data.mapHeight or 1
     local radius = withYards and NEARBY_YARDS or NEARBY_MAP_FRACTION
     countNearby(pending, width, height, radius)
+    -- On foot, along the roads: the closest stop on the map can be behind a mountain.
+    local function yardsBetween(from, to)
+        local ok, yards = pcall(ns.WayYards, { mapID = data.mapID, x = from.x, y = from.y },
+            { mapID = data.mapID, x = to.x, y = to.y }, from == data and 150 or nil)
+        return ok and yards ~= math.huge and yards or nil
+    end
 
     local origin = hasPoint(data) and data or nil
     if origin then
@@ -145,7 +152,7 @@ function ns.BuildSmartRoute(data, maxStops)
     local limit = type(maxStops) == "number" and maxStops == maxStops and math.max(0, math.floor(maxStops)) or 3
     for i = 1, math.min(limit, #pending) do
         local index, distance, reason = 1, nil, nil
-        if origin then index, distance, reason = chooseStop(pending, origin, width, height, radius) end
+        if origin then index, distance, reason = chooseStop(pending, origin, width, height, radius, withYards and yardsBetween) end
         local chosen = table.remove(pending, index)
         result.stops[i] = { quest = chosen.quest, ready = chosen.ready, nearby = chosen.nearby,
             distance = withYards and distance or nil, reason = reason }

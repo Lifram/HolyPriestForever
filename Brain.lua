@@ -33,17 +33,22 @@ local function plural(n, one, many)
     return n .. " " .. (n == 1 and one or many)
 end
 
--- Yards from the player to a spot on the player's map, or nil.
-local function yardsTo(data, location)
+-- Yards from the player to a spot, or nil: on foot when the roads can tell (ctx.travel),
+-- else straight across the player's map. math.huge is across the sea.
+local function yardsTo(data, location, ctx)
+    local walk = ctx and ctx.travel and ctx.travel(location)
+    if walk then return walk end
     if not (location and location.mapID == data.mapID and number(location.x) and number(data.x)
         and number(data.mapWidth) and number(data.mapHeight)) then return nil end
     local dx, dy = (location.x - data.x) * data.mapWidth, (location.y - data.y) * data.mapHeight
     return math.sqrt(dx * dx + dy * dy)
 end
 
--- Farther costs points, capped so a far stop can still win on what it offers.
+-- Farther costs points: 10 at 400 yards, 20 at 1200, and ever more slowly after that (never
+-- 40), so a far stop can still win on what it offers and the nearer of two far ones leads.
 local function travelCost(yards)
-    return yards and math.min(yards / 40, 20) or 8
+    if yards == math.huge then return 40 end
+    return yards and 40 * yards / (yards + 1200) or 8
 end
 
 -- A place the arrow can point at: WoW sometimes knows only the zone of an objective.
@@ -67,7 +72,7 @@ local function levelFit(data, level)
     return 0
 end
 
-local function routeCandidate(data, route)
+local function routeCandidate(data, route, ctx)
     -- The first stop the arrow can point at; one with no spot is left to the journal.
     local stop
     for _, candidate in ipairs(route and route.stops or {}) do
@@ -75,7 +80,7 @@ local function routeCandidate(data, route)
     end
     if not stop then return nil end
     local quest = stop.quest
-    local yards = stop.distance or yardsTo(data, quest.location)
+    local yards = stop.distance or yardsTo(data, quest.location, ctx)
     local score = 60 - travelCost(yards) + levelFit(data, quest.level)
     local short, sentence
     if stop.ready then
@@ -105,10 +110,10 @@ local function routeCandidate(data, route)
     return { kind = "route", quest = quest, score = score, short = short, sentence = sentence }
 end
 
-local function pickupCandidate(data)
+local function pickupCandidate(data, ctx)
     local quest = data.pickup
     if not (quest and quest.location and quest.id) then return nil end
-    local yards = yardsTo(data, quest.location)
+    local yards = yardsTo(data, quest.location, ctx)
     local count = quest.pickups and #quest.pickups or 1
     local score = 52 - travelCost(yards) + levelFit(data, quest.level) + math.min(count - 1, 2) * 4
     local short = count > 1 and (count .. " new quests") or "New quest nearby"
@@ -124,20 +129,28 @@ local function pickupCandidate(data)
     return { kind = "pickup", quest = quest, score = score, short = short, sentence = sentence }
 end
 
-local function elsewhereCandidate(data, ctx)
+-- A stop over the border is weighed like one here, a little lower: a hand-in just across it
+-- beats a long walk in this zone. hasRoute: this zone still has a stop of its own.
+local function elsewhereCandidate(data, ctx, hasRoute)
     local quest = ctx.elsewhere
     if not hasSpot(quest) then return nil end
     local zone = quest.location.name ~= "" and quest.location.name or "another zone"
-    local score = (quest.ready and 42 or 34) + levelFit(data, quest.level)
+    local yards = ctx.travel and ctx.travel(quest.location)
     -- Across the sea: only worth it when this continent has nothing for you.
-    local far = ctx.travel and ctx.travel(quest.location) == math.huge
-    if far then score = score - 20 end
+    local far = yards == math.huge
+    local also = math.min(ctx.elsewhereAlso or 0, 2)
+    -- On this continent it always beats walking to a new zone for quests (zoneCandidate).
+    local score = far and (quest.ready and 22 or 14)
+        or math.max((quest.ready and 56 or 48) - travelCost(yards) + also * 4, 28)
+    score = score + levelFit(data, quest.level)
     local title = quest.title or "Your next quest"
     return {
         kind = "elsewhere", quest = quest, score = score,
         short = "Next: " .. zone,
-        sentence = (quest.ready and "Nothing left here; hand in %s in %s." or "Nothing left here; %s is in %s.")
-            :format(title, zone) .. (far and " It is a long trip, across the sea." or ""),
+        sentence = (hasRoute and "Better than what is left here: " or "Nothing left here; ")
+            .. (quest.ready and "hand in %s in %s." or "%s is in %s."):format(title, zone)
+            .. (also > 0 and (" You have %s right there."):format(plural(ctx.elsewhereAlso, "more stop", "more stops")) or "")
+            .. (far and " It is a long trip, across the sea." or ""),
     }
 end
 
@@ -235,10 +248,11 @@ end
 function Brain.Decide(data, route, ctx)
     ctx = ctx or {}
     if not data then return nil end
+    local here = routeCandidate(data, route, ctx)
     local candidates = {
-        routeCandidate(data, route),
-        pickupCandidate(data),
-        elsewhereCandidate(data, ctx),
+        here,
+        pickupCandidate(data, ctx),
+        elsewhereCandidate(data, ctx, here ~= nil),
         zoneCandidate(data, ctx),
     }
     local best

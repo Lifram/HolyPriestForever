@@ -217,16 +217,8 @@ function ns.FindNearbyPickup(data)
     if ok and pickup then return pickup, score end
 end
 
--- Yards from you to a place, through world positions so it works across zones.
--- math.huge when it is on another continent; nil when the game cannot tell.
-function ns.TravelYards(data, location)
-    local here = data and ns.WorldPosition and ns.WorldPosition(data.mapID, data.x, data.y)
-    local there = location and ns.WorldPosition and ns.WorldPosition(location.mapID, location.x, location.y)
-    if not (here and there) then return nil end
-    if here.continent ~= there.continent then return math.huge end
-    local dx, dy = here.x - there.x, here.y - there.y
-    return math.sqrt(dx * dx + dy * dy)
-end
+-- Yards on foot from you to a place, also in another zone (see ns.WayYards).
+function ns.TravelYards(data, location) return ns.WayYards(data, location, 150) end
 
 -- Where to go next when nothing nearby fits: for each zone, how many quests in the
 -- catalogue this character could pick up there, and the giver who offers the most.
