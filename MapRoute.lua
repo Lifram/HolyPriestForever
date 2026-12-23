@@ -93,7 +93,7 @@ function ns.DrawMapRoute(quest)
     if type(startX) ~= "number" or type(destinationX) ~= "number" then return end
     -- The points the line runs through: you, the bends of the road if one leads there, the place.
     local points = { { startX, startY } }
-    local spot = playerMap == place.mapID and public(C_Map.GetPlayerMapPosition(playerMap, "player"))
+    local spot = playerMap and public(C_Map.GetPlayerMapPosition(playerMap, "player"))
     local spotX, spotY = spot and public(spot.x), spot and public(spot.y)
     local way = validPosition(spotX, spotY) and ns.RoadPath(playerMap, spotX, spotY, place)
     if way and topLeft and way.continent == topLeft.continent then

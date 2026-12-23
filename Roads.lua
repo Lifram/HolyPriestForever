@@ -29,6 +29,10 @@ ns.Roads = {
             -- Southern way east, by the Warsong Lumber Camp
             { 75.2,65.6, 76.9,67.1, 79.2,68.2, 82.3,68.5, 83.8,67.1, 84.9,65.2, 86.0,62.2, 86.2,59.6, 87.7,57.3,
               88.1,55.2, 89.2,54.3, 89.4,51.5, 89.3,48.75 },
+            -- No road is drawn here: the ways down to the Talondeep Path, the tunnel to
+            -- Stonetalon, from the west and from the east, between the ridges
+            { 43.3,56.6, 43.1,60.0, 43.2,65.0, 42.8,69.8, 42.3,71.2 },
+            { 47.0,55.9, 47.3,60.0, 45.5,65.5, 42.8,69.8 },
             -- The trail to the Zoram Strand
             { 25.45,31.7, 23.8,31.4, 22.1,32.0, 20.0,29.8, 17.8,25.4, 17.8,19.6, 17.1,19.3 },
             -- The trail to Thistlefur Village
@@ -70,6 +74,38 @@ ns.Roads = {
             { 72.5, 95.2, 120 },  -- Malaka'jin
         },
     },
+    [1443] = {  -- Desolace
+        roads = {
+            -- From Stonetalon to the northern crossroads
+            { 53.4,6.8, 53.8,9.0, 54.8,11.2, 56.4,13.3, 57.7,13.8, 59.8,15.4, 61.3,17.8, 62.4,19.8,
+              62.9,22.9, 63.5,26.1, 62.9,29.3, 62.5,32.2 },
+            -- Up to Nijel's Point, through the gap in the hills (no road is drawn)
+            { 61.3,17.8, 63.3,13.5, 64.8,11.2, 66.2,9.6 },
+            -- East to Sargeron, and down the east side
+            { 62.5,32.2, 64.2,32.6, 65.6,33.3, 67.1,32.0, 68.3,29.3, 68.7,25.4, 70.4,22.7 },
+            { 65.6,33.3, 65.7,35.4, 67.0,38.5, 68.1,41.2, 67.7,45.1, 67.8,49.5, 67.6,52.9, 66.7,57.3, 66.7,60.2,
+              67.5,63.2, 67.7,64.4, 66.5,65.9, 64.8,65.1, 62.8,64.4, 60.8,64.1, 59.2,63.0 },
+            -- West past Thunder Axe Fortress, and south to the Kodo Graveyard
+            { 62.5,32.2, 61.2,33.9, 60.4,36.6, 58.2,37.7, 56.0,37.1, 53.2,36.9, 50.4,36.4, 48.6,37.1, 46.8,37.7,
+              45.5,36.6, 44.6,34.9, 42.6,34.3, 41.5,33.2 },
+            { 53.2,36.9, 51.6,40.0, 50.1,43.7, 49.4,48.5, 49.1,51.5, 49.0,54.6 },
+            { 59.2,63.0, 59.1,61.2, 59.4,58.8, 58.7,57.1, 57.6,56.3 },
+            -- South-west past Mannoroc Coven, to the coast and to Feralas
+            { 59.2,63.0, 57.6,63.9, 56.3,66.6, 54.7,69.0, 52.1,71.5, 49.0,75.2, 47.2,75.1, 45.6,76.1, 43.3,77.6,
+              41.4,78.4, 40.4,78.4, 37.8,77.6, 36.0,76.3, 33.4,77.2, 30.9,75.4 },
+            { 40.4,78.4, 39.7,80.0, 40.1,82.2, 41.2,84.1, 41.2,86.6, 40.4,88.8, 41.2,91.7, 41.8,95.6, 43.3,97.8 },
+        },
+        camps = {
+            { 23.7, 71.5, 180 },  -- Shadowprey Village
+            { 55.8, 58.5, 110 },  -- Ghost Walker Post
+        },
+    },
+}
+
+-- Where roads go on into the next zone: map, x, y on one side, and on the other.
+ns.RoadLinks = {
+    { 1440, 42.3,71.2, 1442, 77.8,42.0 },  -- the Talondeep Path
+    { 1442, 29.2,81.1, 1443, 53.4,6.8 },   -- the Charred Vale to Desolace
 }
 
 -- A yard off the road counts as this many on it; a yard through a camp as many more.
@@ -100,6 +136,11 @@ local function offCost(graph, ax, ay, bx, by)
     return size * offRoad + campCost(graph, ax, ay, bx, by, size)
 end
 
+-- Whether a road can be reached from a spot this far off it, on this map.
+local function reachable(segment, mapID, yards)
+    return segment[mapID] == true or segment[mapID] == "near" and yards < 100
+end
+
 -- The nearest point of a road segment, and how far along it that is (0 to 1).
 local function onSegment(segment, x, y)
     local a, b = segment.a, segment.b
@@ -108,56 +149,80 @@ local function onSegment(segment, x, y)
     return a.x + dx * t, a.y + dy * t, t
 end
 
--- Roads as a graph in world yards, built on first use.
+-- The roads of one continent as a graph in world yards, built on first use.
 local graphs = {}
-local function roadGraph(mapID)
-    if graphs[mapID] then return graphs[mapID] end
-    local zone = ns.Roads[mapID]
-    if not zone then return end
-    local graph = { nodes = {}, segments = {}, camps = {} }
-    for _, camp in ipairs(zone.camps or {}) do
-        local world = ns.WorldPosition(mapID, camp[1] / 100, camp[2] / 100)
-        if not world then return end
-        graph.camps[#graph.camps + 1] = { x = world.x, y = world.y, r = camp[3] }
-    end
+local function roadGraph(continent)
+    if graphs[continent] then return graphs[continent] end
+    local graph = { nodes = {}, segments = {}, camps = {}, continent = continent }
     local byPoint = {}
-    for _, road in ipairs(zone.roads) do
-        local previous
-        for index = 1, #road, 2 do
-            local key = road[index] .. ":" .. road[index + 1]
-            local node = byPoint[key]
-            if not node then
-                local world = ns.WorldPosition(mapID, road[index] / 100, road[index + 1] / 100)
-                if not world then return end
-                node = { x = world.x, y = world.y, links = {} }
-                byPoint[key], graph.nodes[#graph.nodes + 1] = node, node
-                graph.continent = world.continent
+    local function nodeAt(mapID, x, y)
+        local key = mapID .. ":" .. x .. ":" .. y
+        if not byPoint[key] then
+            local world = ns.WorldPosition(mapID, x / 100, y / 100)
+            if not world or world.continent ~= continent then return end
+            local node = { x = world.x, y = world.y, links = {} }
+            byPoint[key], graph.nodes[#graph.nodes + 1] = node, node
+        end
+        return byPoint[key]
+    end
+    local function join(a, b, first, second)
+        if not (a and b) then return end
+        local size = length(a.x, a.y, b.x, b.y)
+        local cost = size + campCost(graph, a.x, a.y, b.x, b.y, size)
+        graph.segments[#graph.segments + 1] = { a = a, b = b, cost = cost, [first] = true, [second] = true }
+        a.links[#a.links + 1] = { node = b, cost = cost }
+        b.links[#b.links + 1] = { node = a, cost = cost }
+    end
+    for mapID, zone in pairs(ns.Roads) do
+        for _, camp in ipairs(zone.camps) do
+            local world = ns.WorldPosition(mapID, camp[1] / 100, camp[2] / 100)
+            if world and world.continent == continent then
+                graph.camps[#graph.camps + 1] = { x = world.x, y = world.y, r = camp[3] }
             end
-            if previous then
-                local size = length(previous.x, previous.y, node.x, node.y)
-                local cost = size + campCost(graph, previous.x, previous.y, node.x, node.y, size)
-                graph.segments[#graph.segments + 1] = { a = previous, b = node, cost = cost }
-                previous.links[#previous.links + 1] = { node = node, cost = cost }
-                node.links[#node.links + 1] = { node = previous, cost = cost }
-            end
-            previous = node
         end
     end
-    graphs[mapID] = graph
+    for mapID, zone in pairs(ns.Roads) do
+        for _, road in ipairs(zone.roads) do
+            local previous
+            for index = 1, #road, 2 do
+                local node = nodeAt(mapID, road[index], road[index + 1])
+                join(previous, node, mapID, mapID)
+                previous = node
+            end
+        end
+    end
+    for _, link in ipairs(ns.RoadLinks) do
+        local a, b = nodeAt(link[1], link[2], link[3]), nodeAt(link[4], link[5], link[6])
+        join(a, b, link[1], link[4])
+        -- WoW's border need not lie exactly at the crossing: near it, the roads of both
+        -- zones count in either, so the arrow never sends you back to the crossing. Only
+        -- from close by, though: from further off that would lead over the mountains.
+        for _, segment in ipairs(a and b and graph.segments or {}) do
+            local from = segment.a
+            if min(length(from.x, from.y, a.x, a.y), length(from.x, from.y, b.x, b.y)) < 400 then
+                segment[link[1]] = segment[link[1]] or "near"
+                segment[link[4]] = segment[link[4]] or "near"
+            end
+        end
+    end
+    graphs[continent] = graph
     return graph
 end
 
 -- For one destination: the cheapest way there from every road point. Your own position
--- only has to be joined to it, so walking costs next to nothing.
-local function waysTo(graph, x, y)
-    local ways = { x = x, y = y, graph = graph, cost = {}, following = {}, leave = {}, joint = {} }
+-- only has to be joined to it, so walking costs next to nothing. The road is only left
+-- inside the destination's own zone: between zones there are mountains.
+local function waysTo(graph, mapID, x, y)
+    local ways = { mapID = mapID, x = x, y = y, graph = graph, cost = {}, following = {}, leave = {}, joint = {} }
     for _, segment in ipairs(graph.segments) do
         local px, py, t = onSegment(segment, x, y)
-        local joint = { x = px, y = py, t = t, cost = offCost(graph, px, py, x, y) }
-        ways.joint[segment] = joint
-        for node, share in pairs({ [segment.a] = t, [segment.b] = 1 - t }) do
-            local cost = joint.cost + share * segment.cost
-            if cost < (ways.cost[node] or math.huge) then ways.cost[node], ways.leave[node] = cost, joint end
+        if reachable(segment, mapID, length(px, py, x, y)) then
+            local joint = { x = px, y = py, t = t, cost = offCost(graph, px, py, x, y) }
+            ways.joint[segment] = joint
+            for node, share in pairs({ [segment.a] = t, [segment.b] = 1 - t }) do
+                local cost = joint.cost + share * segment.cost
+                if cost < (ways.cost[node] or math.huge) then ways.cost[node], ways.leave[node] = cost, joint end
+            end
         end
     end
     local done = {}
@@ -182,30 +247,31 @@ end
 -- length in yards. Nothing when a straight line is as good, or the roads are not known.
 local ways, path, pathX, pathY, onRoads
 function ns.RoadPath(mapID, x, y, place)
-    if not place or place.mapID ~= mapID or not ns.Roads[mapID] then return end
+    if not (place and ns.Roads[mapID] and ns.Roads[place.mapID]) then return end
     if UnitOnTaxi and UnitOnTaxi("player") then return end
-    local here, there = ns.WorldPosition(mapID, x, y), ns.WorldPosition(mapID, place.x, place.y)
-    local graph = here and there and roadGraph(mapID)
-    if not graph then return end
-    if not ways or ways.graph ~= graph or ways.x ~= there.x or ways.y ~= there.y then
-        ways, pathX, onRoads = waysTo(graph, there.x, there.y), nil, false
+    local here, there = ns.WorldPosition(mapID, x, y), ns.WorldPosition(place.mapID, place.x, place.y)
+    if not (here and there and here.continent == there.continent) then return end
+    local graph = roadGraph(here.continent)
+    if not ways or ways.graph ~= graph or ways.mapID ~= place.mapID or ways.x ~= there.x or ways.y ~= there.y then
+        ways, pathX, onRoads = waysTo(graph, place.mapID, there.x, there.y), nil, false
     end
     -- Standing still, or a step further: the way has not changed.
     if pathX and length(pathX, pathY, here.x, here.y) < 2 then return path, path and path.length end
     pathX, pathY, path = here.x, here.y, nil
-    local bestCost, startX, startY, first, joint = offCost(graph, here.x, here.y, there.x, there.y)
+    local bestCost, startX, startY, first, joint = math.huge
+    if mapID == place.mapID then bestCost = offCost(graph, here.x, here.y, there.x, there.y) end
     -- The roads have to be clearly better to be taken up, so near ties never flicker.
     if not onRoads then bestCost = bestCost * .92 end
     for _, segment in ipairs(graph.segments) do
         local px, py, t = onSegment(segment, here.x, here.y)
-        local join = length(here.x, here.y, px, py) * offRoad
-        if join < bestCost then
+        local join = length(here.x, here.y, px, py)
+        if join * offRoad < bestCost and reachable(segment, mapID, join) then
             join = offCost(graph, here.x, here.y, px, py)
             local target = ways.joint[segment]
-            local cost = join + math.abs(target.t - t) * segment.cost + target.cost
-            if cost < bestCost then bestCost, startX, startY, first, joint = cost, px, py, nil, target end
+            local cost = target and join + math.abs(target.t - t) * segment.cost + target.cost
+            if cost and cost < bestCost then bestCost, startX, startY, first, joint = cost, px, py, nil, target end
             for node, share in pairs({ [segment.a] = t, [segment.b] = 1 - t }) do
-                cost = join + share * segment.cost + ways.cost[node]
+                cost = join + share * segment.cost + (ways.cost[node] or math.huge)
                 if cost < bestCost then bestCost, startX, startY, first, joint = cost, px, py, node, nil end
             end
         end
