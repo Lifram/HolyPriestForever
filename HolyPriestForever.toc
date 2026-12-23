@@ -7,6 +7,7 @@
 ## SavedVariablesPerCharacter: HolyPriestForeverStyle, HolyPriestForeverPinned, HolyPriestForeverWaypoint, HolyPriestForeverPinnedQuestID, HolyPriestForeverRumors, HolyPriestForeverLastBlockedAction, HolyPriestForeverReadTalent, HolyPriestForeverAutoTrack, HolyPriestForeverQuestDataSeen, HolyPriestForeverBagSeen
 
 Core.lua
+RoadData.lua
 Roads.lua
 MapRoute.lua
 Arrow.lua
