@@ -211,10 +211,13 @@ function ns.DrawMapRoute(quest)
     if length <= skipStart + skipEnd + 4 * unit then return end
     length = length - skipStart - skipEnd
     -- Sizes in canvas units (see unit above), so the line looks the same at any map zoom.
-    local spacing = math.max(9 * unit, length / 150)  -- clear gaps: reads as a dotted route
+    -- Dots are laid from the destination back to you, at a spacing that only ever doubles:
+    -- they stay where they are while you walk, and the ones you pass disappear.
+    local spacing = 9 * unit
+    while length / spacing > 150 do spacing = spacing * 2 end
     local count = math.floor(length / spacing) + 1
     local segments = routeFrame.segments
-    local current = 1  -- the leg the dots have reached
+    local current = #legs  -- the leg the dots have reached
     for index = 1, math.max(count, #segments) do
         local segment = segments[index]
         if index <= count then
@@ -229,11 +232,10 @@ function ns.DrawMapRoute(quest)
                 segment.fill:SetVertexColor(1, .72, .12, 1)
                 segments[index] = segment
             end
-            local t = count > 1 and (index - 1) / (count - 1) or 0
-            local along = skipStart + length * t
-            while legs[current + 1] and along > legs[current].from + legs[current].size do current = current + 1 end
+            local along = skipStart + length - (index - 1) * spacing
+            while current > 1 and along < legs[current].from do current = current - 1 end
             local leg = legs[current]
-            local share = leg.size > 0 and math.min(1, (along - leg.from) / leg.size) or 0
+            local share = leg.size > 0 and math.max(0, math.min(1, (along - leg.from) / leg.size)) or 0
             local x, y = leg.x + leg.dx * share, leg.y + leg.dy * share
             segment.edge:SetSize(6 * unit, 6 * unit)
             segment.fill:SetSize(4 * unit, 4 * unit)
