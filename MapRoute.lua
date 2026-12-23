@@ -99,7 +99,7 @@ function ns.DrawMapRoute(quest)
     if way and topLeft and way.continent == topLeft.continent then
         for index = 2, #way - 1 do
             local x, y = onShownMap({ continent = way.continent, x = way[index].x, y = way[index].y })
-            if x then points[#points + 1] = { x, y } end
+            if x then points[#points + 1] = { x, y, tunnel = way[index].tunnel } end
         end
     end
     points[#points + 1] = { destinationX, destinationY }
@@ -124,7 +124,7 @@ function ns.DrawMapRoute(quest)
     for index = 2, #points do
         local from, to = points[index - 1], points[index]
         local x0, y0, x1, y1 = clipped(from[1], from[2], to[1], to[2])
-        if x0 then legs[#legs + 1] = { x0, y0, x1, y1 } end
+        if x0 then legs[#legs + 1] = { x0, y0, x1, y1, tunnel = to.tunnel } end
     end
     if #legs == 0 then return end
     local width, height = canvas:GetSize()
@@ -242,6 +242,7 @@ function ns.DrawMapRoute(quest)
             for _, texture in ipairs({ segment.edge, segment.fill }) do
                 texture:ClearAllPoints()
                 texture:SetPoint("CENTER", routeFrame, "TOPLEFT", x, y)
+                texture:SetAlpha(leg.tunnel and .35 or 1)  -- faint where it runs underground
                 texture:Show()
             end
         elseif segment then

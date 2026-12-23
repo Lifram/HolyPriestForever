@@ -57,9 +57,10 @@ arrowArt:SetTexture(arrowSheet)
 local arrowRim = arrowHolder:CreateTexture(nil, "OVERLAY")
 arrowRim:SetAllPoints()
 arrowRim:SetTexture(arrowSheet)
--- The arrow leads; the text sits close under it and never spreads wider than it.
+-- The arrow leads; the text sits under it, with the same gap as the label above, and
+-- never spreads wider than it.
 local arrowDistance = arrowFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-arrowDistance:SetPoint("TOP", arrowHolder, "BOTTOM", 0, 3)
+arrowDistance:SetPoint("TOP", arrowHolder, "BOTTOM", 0, -5)
 arrowDistance:SetShadowOffset(1, -1)
 local arrowState = arrowFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 arrowState:SetPoint("TOP", arrowDistance, "BOTTOM", 0, -1)
@@ -235,6 +236,13 @@ function ns.UpdateTravelArrow()
     if way then
         local aimX, aimY = ns.PointAlong(way, 55)
         north, west, distance = aimX - here.x, aimY - here.y, yards
+        -- A tunnel looks like a way over the mountains: say so in time to look for its mouth.
+        local tunnel = ns.TunnelAhead(way, 200)
+        if tunnel then
+            arrowTag:SetText("Tunnel: " .. tunnel)
+            arrowTag:SetTextColor(colors.amber[1], colors.amber[2], colors.amber[3], .9)
+            arrowTag:Show()
+        end
     end
     local facing = GetPlayerFacing and public(GetPlayerFacing())
     if type(facing) == "number" then

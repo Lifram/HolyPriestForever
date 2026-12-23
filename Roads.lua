@@ -103,8 +103,9 @@ ns.Roads = {
 }
 
 -- Where roads go on into the next zone: map, x, y on one side, and on the other.
+-- tunnel: its name, when the way runs under the mountains.
 ns.RoadLinks = {
-    { 1440, 42.3,71.2, 1442, 77.8,42.0 },  -- the Talondeep Path
+    { 1440, 42.3,71.2, 1442, 77.8,42.0, tunnel = "Talondeep Path" },
     { 1442, 29.2,81.1, 1443, 53.4,6.8 },   -- the Charred Vale to Desolace
 }
 
@@ -160,16 +161,17 @@ local function roadGraph(continent)
         if not byPoint[key] then
             local world = ns.WorldPosition(mapID, x / 100, y / 100)
             if not world or world.continent ~= continent then return end
-            local node = { x = world.x, y = world.y, links = {} }
+            local node = { x = world.x, y = world.y, links = {}, tunnels = {} }
             byPoint[key], graph.nodes[#graph.nodes + 1] = node, node
         end
         return byPoint[key]
     end
-    local function join(a, b, first, second)
+    local function join(a, b, first, second, tunnel)
         if not (a and b) then return end
         local size = length(a.x, a.y, b.x, b.y)
         local cost = size + campCost(graph, a.x, a.y, b.x, b.y, size)
-        graph.segments[#graph.segments + 1] = { a = a, b = b, cost = cost, [first] = true, [second] = true }
+        graph.segments[#graph.segments + 1] = { a = a, b = b, cost = cost, tunnel = tunnel, [first] = true, [second] = true }
+        a.tunnels[b], b.tunnels[a] = tunnel, tunnel
         a.links[#a.links + 1] = { node = b, cost = cost }
         b.links[#b.links + 1] = { node = a, cost = cost }
     end
@@ -193,7 +195,7 @@ local function roadGraph(continent)
     end
     for _, link in ipairs(ns.RoadLinks) do
         local a, b = nodeAt(link[1], link[2], link[3]), nodeAt(link[4], link[5], link[6])
-        join(a, b, link[1], link[4])
+        join(a, b, link[1], link[4], link.tunnel)
         -- WoW's border need not lie exactly at the crossing: near it, the roads of both
         -- zones count in either, so the arrow never sends you back to the crossing. Only
         -- from close by, though: from further off that would lead over the mountains.
@@ -258,7 +260,7 @@ function ns.RoadPath(mapID, x, y, place)
     -- Standing still, or a step further: the way has not changed.
     if pathX and length(pathX, pathY, here.x, here.y) < 2 then return path, path and path.length end
     pathX, pathY, path = here.x, here.y, nil
-    local bestCost, startX, startY, first, joint = math.huge
+    local bestCost, startX, startY, first, joint, tunnel = math.huge
     if mapID == place.mapID then bestCost = offCost(graph, here.x, here.y, there.x, there.y) end
     -- The roads have to be clearly better to be taken up, so near ties never flicker.
     if not onRoads then bestCost = bestCost * .92 end
@@ -269,10 +271,10 @@ function ns.RoadPath(mapID, x, y, place)
             join = offCost(graph, here.x, here.y, px, py)
             local target = ways.joint[segment]
             local cost = target and join + math.abs(target.t - t) * segment.cost + target.cost
-            if cost and cost < bestCost then bestCost, startX, startY, first, joint = cost, px, py, nil, target end
+            if cost and cost < bestCost then bestCost, startX, startY, first, joint, tunnel = cost, px, py, nil, target, nil end
             for node, share in pairs({ [segment.a] = t, [segment.b] = 1 - t }) do
                 cost = join + share * segment.cost + (ways.cost[node] or math.huge)
-                if cost < bestCost then bestCost, startX, startY, first, joint = cost, px, py, node, nil end
+                if cost < bestCost then bestCost, startX, startY, first, joint, tunnel = cost, px, py, node, nil, segment.tunnel end
             end
         end
     end
@@ -280,8 +282,10 @@ function ns.RoadPath(mapID, x, y, place)
     if not startX then return end
     path = { { x = here.x, y = here.y }, { x = startX, y = startY } }
     while first do
-        path[#path + 1] = { x = first.x, y = first.y }
-        joint, first = ways.leave[first], ways.following[first]
+        path[#path + 1] = { x = first.x, y = first.y, tunnel = tunnel }  -- tunnel: the leg up to here
+        local following = ways.following[first]
+        tunnel = following and first.tunnels[following]
+        joint, first = ways.leave[first], following
     end
     if joint then path[#path + 1] = { x = joint.x, y = joint.y } end
     path[#path + 1] = { x = there.x, y = there.y }
@@ -290,6 +294,16 @@ function ns.RoadPath(mapID, x, y, place)
         path.length = path.length + length(path[index - 1].x, path[index - 1].y, path[index].x, path[index].y)
     end
     return path, path.length
+end
+
+-- The tunnel this way enters within so many yards, or that you are in.
+function ns.TunnelAhead(way, yards)
+    for index = 2, #way do
+        if way[index].tunnel then return way[index].tunnel end
+        local a, b = way[index - 1], way[index]
+        yards = yards - length(a.x, a.y, b.x, b.y)
+        if yards < 0 then return end
+    end
 end
 
 -- The point this many yards along a way: what the arrow points at, so it turns
