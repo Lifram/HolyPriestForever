@@ -3,6 +3,7 @@ local _, ns = ...
 
 -- Per zone map. roads: map positions in percent, x1, y1, x2, y2, ... Roads join where
 -- they share exactly the same point. camps: { x, y, yards }, Horde places to keep clear of.
+-- walls: { x1, y1, x2, y2, ... }, cliffs that no way off the road may cross.
 ns.Roads = {
     [1440] = {  -- Ashenvale
         roads = {
@@ -61,26 +62,36 @@ ns.Roads = {
             { 59.8,71.1, 60.6,70.3, 61.4,68.0, 61.3,66.6, 61.9,63.9, 62.7,62.2 },
             -- No road is drawn here: over the open ground of Windshear Crag, across the stream
             -- where it is narrowest, to the Talondeep Path (the tunnel from Ashenvale)
-            { 62.7,62.2, 64.2,57.5, 65.2,53.0, 67.5,49.0, 73.5,45.0, 77.8,42.0 },
+            { 62.7,62.2, 64.2,57.5, 65.0,53.0, 65.3,50.0, 67.5,48.4, 73.5,45.0, 77.8,42.0 },
             { 39.6,16.0, 39.3,17.4, 37.3,18.1, 35.4,18.6, 33.4,17.7, 32.4,16.1, 31.5,14.6, 30.4,14.5 },
             { 50.0,46.3, 50.2,43.7 },
             { 69.8,87.4, 72.2,86.4 },
             -- The Charred Vale, across its open floor, and on to Desolace
-            { 45.5,41.7, 44.9,41.7, 40.1,41.9, 38.4,42.9, 36.9,45.2, 36.7,47.9, 36.5,50.3, 36.2,52.4, 35.5,54.8,
-              35.1,56.7, 34.9,59.4, 31.5,72.6, 30.5,76.2, 29.2,81.1 },
+            { 45.5,41.7, 44.9,41.7, 40.1,41.9, 38.4,42.9, 36.9,45.2, 36.9,47.9, 36.9,50.3, 36.9,52.5, 35.5,54.8,
+              35.0,56.7, 34.9,59.4, 34.4,63.0, 33.8,66.0, 32.0,70.0, 30.3,74.5, 30.2,76.6, 29.6,78.6, 29.2,81.1 },
+            -- The trail from the main road to the Charred Vale (the zone map does not draw it)
+            { 51.7,51.8, 50.9,52.5, 50.2,53.8, 49.2,54.2, 48.0,54.1, 47.0,53.7, 45.5,53.4, 44.4,53.9, 43.0,54.1,
+              41.7,53.7, 41.5,54.8, 40.2,54.8, 39.0,54.5, 38.2,53.6, 37.6,52.8, 36.9,52.5 },
         },
         camps = {
             { 47.0, 61.0, 150 },  -- Sun Rock Retreat
             { 72.5, 95.2, 120 },  -- Malaka'jin
+        },
+        walls = {
+            -- The ridge between Windshear Crag and the main road
+            { 58.0,34.0, 57.5,42.0, 56.5,46.0, 55.5,50.0, 56.5,54.0, 56.5,58.0, 56.3,62.8 },
+            { 57.5,55.5, 59.9,56.0, 60.4,58.5, 58.7,59.8 },
+            { 56.5,58.0, 58.7,59.8, 58.2,62.5, 59.7,65.0, 60.4,67.5, 59.7,69.0 },
         },
     },
     [1443] = {  -- Desolace
         roads = {
             -- From Stonetalon to the northern crossroads
             { 53.4,6.8, 53.8,9.0, 54.8,11.2, 56.4,13.3, 57.7,13.8, 59.8,15.4, 61.3,17.8, 62.4,19.8,
-              62.9,22.9, 63.5,26.1, 62.9,29.3, 62.5,32.2 },
-            -- Up to Nijel's Point, through the gap in the hills (no road is drawn)
-            { 61.3,17.8, 63.3,13.5, 64.8,11.2, 66.2,9.6 },
+              62.9,22.9, 63.1,23.9, 63.5,26.1, 62.9,29.3, 62.5,32.2 },
+            -- Up to Nijel's Point, through its southern gate (the zone map does not draw it)
+            { 63.1,23.9, 63.8,23.0, 64.2,22.0, 64.2,20.7, 65.2,19.7, 66.2,18.9, 66.5,17.9, 67.0,17.4, 67.8,17.2,
+              67.6,16.0, 67.2,15.0, 67.1,13.3, 67.1,11.6, 66.3,10.7, 65.3,10.3 },
             -- East to Sargeron, and down the east side
             { 62.5,32.2, 64.2,32.6, 65.6,33.3, 67.1,32.0, 68.3,29.3, 68.7,25.4, 70.4,22.7 },
             { 65.6,33.3, 65.7,35.4, 67.0,38.5, 68.1,41.2, 67.7,45.1, 67.8,49.5, 67.6,52.9, 66.7,57.3, 66.7,60.2,
@@ -99,6 +110,11 @@ ns.Roads = {
             { 23.7, 71.5, 180 },  -- Shadowprey Village
             { 55.8, 58.5, 110 },  -- Ghost Walker Post
         },
+        walls = {
+            -- The hills around Nijel's Point, west and east of its gate
+            { 55.8,0, 56.5,6.0, 58.0,11.0, 61.5,12.3, 63.5,14.5, 64.2,16.2, 66.8,15.9, 66.85,13.5, 66.4,12.3, 65.6,10.9 },
+            { 67.6,12.5, 67.7,14.0, 68.3,16.3, 70.5,14.4, 72.5,13.0 },
+        },
     },
 }
 
@@ -112,7 +128,8 @@ ns.RoadLinks = {
 -- A yard off the road counts as this many on it; a yard through a camp as many more.
 -- Lower the first and ways cut over ridges at bends; raise the second and they leave the
 -- road through cliffs and lakes to avoid a camp.
-local offRoad, throughCamp = 2.3, 1
+-- A wall crossed costs so much that any road round it is better.
+local offRoad, throughCamp, overWall = 2.3, 1, 5000
 local sqrt, max, min = math.sqrt, math.max, math.min
 
 local function length(ax, ay, bx, by) return sqrt((bx - ax) ^ 2 + (by - ay) ^ 2) end
@@ -132,9 +149,22 @@ local function campCost(graph, ax, ay, bx, by, size)
     return extra * throughCamp
 end
 
+-- Which side of the line a-b the point lies on.
+local function side(ax, ay, bx, by, x, y) return (bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0 end
+
+-- Extra cost when a leg off the road runs over a cliff.
+local function wallCost(graph, ax, ay, bx, by)
+    for _, wall in ipairs(graph.walls) do
+        local c, d = wall.a, wall.b
+        if side(ax, ay, bx, by, c.x, c.y) ~= side(ax, ay, bx, by, d.x, d.y)
+            and side(c.x, c.y, d.x, d.y, ax, ay) ~= side(c.x, c.y, d.x, d.y, bx, by) then return overWall end
+    end
+    return 0
+end
+
 local function offCost(graph, ax, ay, bx, by)
     local size = length(ax, ay, bx, by)
-    return size * offRoad + campCost(graph, ax, ay, bx, by, size)
+    return size * offRoad + campCost(graph, ax, ay, bx, by, size) + wallCost(graph, ax, ay, bx, by)
 end
 
 -- Whether a road can be reached from a spot this far off it, on this map.
@@ -154,7 +184,7 @@ end
 local graphs = {}
 local function roadGraph(continent)
     if graphs[continent] then return graphs[continent] end
-    local graph = { nodes = {}, segments = {}, camps = {}, continent = continent }
+    local graph = { nodes = {}, segments = {}, camps = {}, walls = {}, continent = continent }
     local byPoint = {}
     local function nodeAt(mapID, x, y)
         local key = mapID .. ":" .. x .. ":" .. y
@@ -180,6 +210,15 @@ local function roadGraph(continent)
             local world = ns.WorldPosition(mapID, camp[1] / 100, camp[2] / 100)
             if world and world.continent == continent then
                 graph.camps[#graph.camps + 1] = { x = world.x, y = world.y, r = camp[3] }
+            end
+        end
+        for _, wall in ipairs(zone.walls or {}) do
+            local previous
+            for index = 1, #wall, 2 do
+                local world = ns.WorldPosition(mapID, wall[index] / 100, wall[index + 1] / 100)
+                if not world or world.continent ~= continent then break end
+                if previous then graph.walls[#graph.walls + 1] = { a = previous, b = world } end
+                previous = world
             end
         end
     end
