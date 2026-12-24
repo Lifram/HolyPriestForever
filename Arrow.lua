@@ -33,6 +33,11 @@ arrowFrame:SetScript("OnEnter", function(self)
     else
         GameTooltip:AddLine(quest and quest.body and "The way back to where you died." or ns.TripIsAuto() and "Following your route." or HolyPriestForeverAutoTrack and "You picked this stop, so the guide is paused here." or "Your chosen destination.", .8, .8, .8)
     end
+    local instead = quest and quest.location and quest.location.instead
+    if instead then
+        GameTooltip:AddLine(("WoW marks a harder place (level %s). The enemies here suit you better."):format(
+            ns.Enemies.Text(instead[1], instead[2])), .8, .8, .8, true)
+    end
     GameTooltip:AddLine("Shift-drag to move · Shift-right-click to "
         .. (quest and quest.body and "hide the arrow." or ns.TripIsAuto() and "skip this stop." or HolyPriestForeverAutoTrack and "return to the guided route." or "stop."), 1, 1, 1, true)
     GameTooltip:Show()
@@ -242,6 +247,13 @@ function ns.UpdateTravelArrow()
         arrowState:SetText(validPosition(place.x, place.y) and "Open the map" or "No exact spot")
         return
     end
+    -- For an objective, the levels of its enemies say more than the word: in copper when they
+    -- are too much for you.
+    local levels = state == "Objective" and not otherZone and place.enemies
+    local label = levels and "Level " .. ns.Enemies.Text(levels[1], levels[2])
+    local hard = levels and ns.Enemies.IsHard(levels[1], levels[2], public(UnitLevel("player")))
+    tone = not dead and hard and colors.copper or colors.muted
+    arrowState:SetTextColor(tone[1], tone[2], tone[3], .8)
     local distance = math.sqrt(north * north + west * west)
     -- One short word under the number: the zone when it is elsewhere, else the step.
     if otherZone and place.name ~= "" then state = place.name end
@@ -279,7 +291,7 @@ function ns.UpdateTravelArrow()
             areaAt = areaAt or GetTime()
             arrowHolder:Hide()
             arrowDistance:SetText("In the area")
-            arrowState:SetText(state)
+            arrowState:SetText(label or state)
             return
         end
     end
@@ -310,7 +322,7 @@ function ns.UpdateTravelArrow()
     -- Round long distances so the number stays short and steady while you travel.
     local step = distance >= 1000 and 100 or distance >= 100 and 10 or 1
     arrowDistance:SetText(("%d yd"):format(math.floor(distance / step + .5) * step))
-    arrowState:SetText(state)
+    arrowState:SetText(label or state)
 end
 
 -- Show (or restart) the arrow for the current trip.

@@ -5,8 +5,45 @@ local public, validPosition, setQuestArtwork = util.public, util.validPosition, 
 
 -- A lightweight map overlay for the selected route leg, drawn on the World Map
 -- canvas so it follows Blizzard's pan and zoom.
+local layers = {}
 function ns.ClearMapRoute()
-    if HolyPriestForeverMapRouteFrame then HolyPriestForeverMapRouteFrame:Hide() end
+    for _, layer in pairs(layers) do layer:Hide() end
+end
+
+-- A frame over the map canvas, drawn inside a clipping frame over the map's visible area, so
+-- nothing spills onto the quest list or past the map border when the map is zoomed in.
+local function mapLayer(name, map, canvas)
+    if layers[name] and layers[name].canvas == canvas then return layers[name] end
+    local container = map.ScrollContainer
+    local clip
+    if container and container.SetClipsChildren then
+        clip = CreateFrame("Frame", nil, container)
+        clip:SetAllPoints(container)
+        clip:SetClipsChildren(true)
+    end
+    local layer = CreateFrame("Frame", nil, clip or canvas)
+    layer:SetAllPoints(canvas)
+    layer.canvas, layer.clip = canvas, clip
+    layers[name] = layer
+    return layer, true
+end
+
+-- Positions on a layer are in canvas units: give it the canvas's zoom, which it does not
+-- inherit from the clipping frame.
+function ns.FitMapLayers()
+    for _, layer in pairs(layers) do
+        local clipScale = layer.clip and layer.clip:GetEffectiveScale()
+        if clipScale and clipScale > 0 then layer:SetScale(layer.canvas:GetEffectiveScale() / clipScale) end
+    end
+end
+
+-- Zone maps draw their terrain on raised levels, so a layer sits high to stay visible.
+local function raiseLayer(layer, canvas)
+    for _, part in ipairs({ layer, layer.clip }) do
+        part:SetFrameStrata(canvas:GetFrameStrata())
+        part:SetFrameLevel(math.min(9000, canvas:GetFrameLevel() + 3000))
+    end
+    ns.FitMapLayers()
 end
 
 function ns.RouteDisplayMap(quest)
@@ -38,8 +75,21 @@ function ns.RouteDisplayMap(quest)
     return place.mapID
 end
 
+-- The levels of the quest's enemies on the map that is open.
+function ns.DrawMapLevels(quest)
+    local map = WorldMapFrame
+    local canvas = map and map.GetCanvas and map:GetCanvas()
+    local mapID = map and map.GetMapID and map:GetMapID()
+    if not (quest and canvas and type(mapID) == "number") then return end
+    local layer, new = mapLayer("levels", map, canvas)
+    if new then layer.labels = {}; HolyPriestForeverMapLevels = layer end
+    raiseLayer(layer, canvas)
+    ns.Enemies.DrawLevels(quest, mapID, canvas, layer)
+end
+
 function ns.DrawMapRoute(quest)
     ns.ClearMapRoute()
+    pcall(ns.DrawMapLevels, quest)  -- an extra: the line must not depend on it
     -- At the destination ("In the area", "You have arrived", inside the dungeon) there is nothing left to draw.
     if quest and ns.trip and ns.trip.reached and quest == ns.trip.quest then return end
     local place = quest and quest.location
@@ -129,20 +179,8 @@ function ns.DrawMapRoute(quest)
     if #legs == 0 then return end
     local width, height = canvas:GetSize()
     if type(width) ~= "number" or type(height) ~= "number" or width <= 0 or height <= 0 then return end
-    local routeFrame = HolyPriestForeverMapRouteFrame
-    if not routeFrame or routeFrame.canvas ~= canvas then
-        -- Drawn inside a clipping frame over the map's visible area, so dots never spill
-        -- onto the quest list or past the map border when the map is zoomed in.
-        local container = map.ScrollContainer
-        local clip
-        if container and container.SetClipsChildren then
-            clip = CreateFrame("Frame", nil, container)
-            clip:SetAllPoints(container)
-            clip:SetClipsChildren(true)
-        end
-        routeFrame = CreateFrame("Frame", nil, clip or canvas)
-        routeFrame:SetAllPoints(canvas)
-        routeFrame.canvas, routeFrame.clip = canvas, clip
+    local routeFrame, new = mapLayer("route", map, canvas)
+    if new then
         -- The route is a dotted trail of small gold dots with a dark edge.
         -- Plain axis-aligned textures always render on this client's map canvas;
         -- line regions and rotated stretched textures did not.
@@ -170,18 +208,8 @@ function ns.DrawMapRoute(quest)
         pin:ClearAllPoints()
         pin:SetPoint("CENTER", routeFrame, "TOPLEFT", destinationX * width, -destinationY * height)
     end
-    -- Zone maps draw their terrain on raised levels, so the route sits high to stay
-    -- visible; it stops short of the player arrow and the end pin instead of covering them.
-    for _, layer in ipairs({ routeFrame, routeFrame.clip }) do
-        layer:SetFrameStrata(canvas:GetFrameStrata())
-        layer:SetFrameLevel(math.min(9000, canvas:GetFrameLevel() + 3000))
-    end
-    -- Dot positions are in canvas units: give the layer the canvas's zoom, which it does
-    -- not inherit from the clipping frame.
-    if routeFrame.clip then
-        local clipScale = routeFrame.clip:GetEffectiveScale()
-        if clipScale and clipScale > 0 then routeFrame:SetScale(canvas:GetEffectiveScale() / clipScale) end
-    end
+    -- The route stops short of the player arrow and the end pin instead of covering them.
+    raiseLayer(routeFrame, canvas)
     -- Lift the player arrow (and party dots) above the dotted trail so the trail runs under it.
     if WorldMapFrame and WorldMapFrame.EnumeratePinsByTemplate then
         for _, template in ipairs({ "GroupMembersPinTemplate", "WorldMap_GroupMembersPinTemplate" }) do

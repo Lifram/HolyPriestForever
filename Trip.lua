@@ -296,6 +296,7 @@ function ns.AutoNavigate(data, route)
         -- Same stop: keep the arrow's target fresh. WoW can give only an area while you
         -- travel (a flight, a boat) and the exact spot a moment later.
         if stop.location then current.location = stop.location end
+        current.objectives = stop.objectives
         return
     end
     ns.StartTrip(stop, { auto = true })

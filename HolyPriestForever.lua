@@ -130,6 +130,10 @@ local function readQuests(zone, currentMapID, playerLevel)
             local entries = complete and ready or active
             local ok, objectives = pcall(readObjectives, id)
             local found, location = pcall(questLocation, id, pinsByMap, currentMapID, complete == true)
+            if found and location and complete ~= true and ok then
+                local placed, place = pcall(ns.Enemies.Place, id, objectives, location, playerLevel)
+                if placed then location = place end
+            end
             local questLevel = public(info.level)
             local groupSize = public(info.suggestedGroup)
             local tag
@@ -2629,15 +2633,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
                 ns.DrawMapRouteSoon()
             end)
         end
-        -- The dots sit in a clipping frame outside the canvas: follow its zoom as it happens.
+        -- The dots and levels sit in clipping frames outside the canvas: follow its zoom as it happens.
         if hooksecurefunc and WorldMapFrame.OnCanvasScaleChanged then
-            hooksecurefunc(WorldMapFrame, "OnCanvasScaleChanged", function()
-                local route = HolyPriestForeverMapRouteFrame
-                local clipScale = route and route.clip and route.clip:GetEffectiveScale()
-                if clipScale and clipScale > 0 then
-                    route:SetScale(route.canvas:GetEffectiveScale() / clipScale)
-                end
-            end)
+            hooksecurefunc(WorldMapFrame, "OnCanvasScaleChanged", ns.FitMapLayers)
         end
     end
     if self:IsShown() or HolyPriestForeverAutoTrack then

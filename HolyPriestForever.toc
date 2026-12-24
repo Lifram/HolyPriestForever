@@ -17,6 +17,8 @@ Route.lua
 Companion.lua
 QuestPickupData.lua
 DungeonQuestData.lua
+QuestEnemyData.lua
+Enemies.lua
 BagQuests.lua
 QuestDiscovery.lua
 Brain.lua
