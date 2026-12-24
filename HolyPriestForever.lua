@@ -2043,7 +2043,29 @@ do
         return ("%s\n%s"):format(title, tint(shade, label .. questRank))
     end
 
-    for _, event in ipairs({"GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_DETAIL", "QUEST_FINISHED",
+    -- A giver without a talk menu lists several quests in the quest window itself, which has
+    -- its own functions. The ID is the fifth value; without one, go by giver and title.
+    local function greetingOffers()
+        local offers = {}
+        local giver = UnitName and public(UnitName("npc"))
+        local mapID = C_Map and readOffer(C_Map.GetBestMapForUnit, "player")
+        for index = 1, readOffer(GetNumAvailableQuests) or 0 do
+            local title = readOffer(GetAvailableTitle, index)
+            local ok, trivial, _, _, _, id = pcall(GetAvailableQuestInfo, index)
+            trivial, id = ok and public(trivial), ok and public(id)
+            if type(id) ~= "number" or id <= 0 then
+                id = nil
+                for _, row in ipairs(ns.QuestPickups[mapID] or {}) do
+                    if row[2] == title and row[5] == giver
+                        and readOffer(C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted, row[1]) ~= true then id = row[1]; break end
+                end
+            end
+            offers[index] = { title = title, questID = id, isTrivial = trivial == true }
+        end
+        return offers
+    end
+
+    for _, event in ipairs({"GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_FINISHED",
         "QUEST_ACCEPTED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD"}) do
         pcall(advicePanel.RegisterEvent, advicePanel, event)
     end
@@ -2061,8 +2083,8 @@ do
     end)
     advicePanel:SetScript("OnEvent", function(_, event)
         if event == "GOSSIP_CLOSED" and source ~= "GOSSIP_SHOW" then return end
-        if event == "QUEST_FINISHED" and source ~= "QUEST_DETAIL" then return end
-        if event ~= "GOSSIP_SHOW" and event ~= "QUEST_DETAIL" then
+        if event == "QUEST_FINISHED" and source ~= "QUEST_DETAIL" and source ~= "QUEST_GREETING" then return end
+        if event ~= "GOSSIP_SHOW" and event ~= "QUEST_GREETING" and event ~= "QUEST_DETAIL" then
             source = nil
             advicePanel:Hide()
             return
@@ -2076,6 +2098,8 @@ do
         local offers
         if event == "GOSSIP_SHOW" then
             offers = C_GossipInfo and readOffer(C_GossipInfo.GetAvailableQuests)
+        elseif event == "QUEST_GREETING" then
+            offers = greetingOffers()
         else
             offers = {{ title = readOffer(GetTitleText), questID = readOffer(GetQuestID) }}
         end
