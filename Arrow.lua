@@ -58,13 +58,13 @@ local arrowRim = arrowHolder:CreateTexture(nil, "OVERLAY")
 arrowRim:SetAllPoints()
 arrowRim:SetTexture(arrowSheet)
 -- The arrow leads; the text sits under it, with the same gap as the label above, and
--- never spreads wider than it.
+-- never spreads wider than that label: enough for a full name.
 local arrowDistance = arrowFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 arrowDistance:SetPoint("TOP", arrowHolder, "BOTTOM", 0, -5)
 arrowDistance:SetShadowOffset(1, -1)
 local arrowState = arrowFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 arrowState:SetPoint("TOP", arrowDistance, "BOTTOM", 0, -1)
-arrowState:SetWidth(84)
+arrowState:SetWidth(150)
 arrowState:SetWordWrap(false)
 arrowState:SetShadowOffset(1, -1)
 arrowState:SetTextColor(colors.muted[1], colors.muted[2], colors.muted[3], .8)
@@ -134,6 +134,32 @@ local function groundRotation(angle)
     arrowRim:SetTexCoord(left, right, (row + rows / 2 + cropTop) / rows, (row + rows / 2 + cropBottom) / rows)
 end
 
+-- Who to talk to for this stop, or nil when it is not known for sure: givers often stand side
+-- by side. Kept until the stop changes, as the arrow asks many times a second.
+local personQuest, personSpot, person
+local function personAt(quest, place)
+    if quest == personQuest and place.x == personSpot then return person end
+    personQuest, personSpot, person = quest, place.x, nil
+    if quest.zoneStop then
+        person = quest.title
+    elseif quest.ready then
+        local row = ns.QuestTurnIns and ns.QuestTurnIns[quest.id]
+        if row and row[2] == place.mapID and validPosition(place.x, place.y)
+            and math.abs(row[3] - place.x) <= .02 and math.abs(row[4] - place.y) <= .02 then person = row[1] end
+    elseif quest.pickup then
+        person = quest.starter
+        local nearest
+        for _, row in ipairs(not person and validPosition(place.x, place.y) and ns.QuestPickups
+            and ns.QuestPickups[place.mapID] or {}) do
+            if row[1] == quest.id then
+                local away = (row[7] - place.x) ^ 2 + (row[8] - place.y) ^ 2
+                if away <= .02 ^ 2 and (not nearest or away < nearest) then nearest, person = away, row[5] end
+            end
+        end
+    end
+    if person == "" then person = nil end
+    return person
+end
 
 function ns.UpdateTravelArrow()
     local quest = ns.trip and ns.trip.quest
@@ -147,7 +173,7 @@ function ns.UpdateTravelArrow()
     arrowTag:SetText(why or "Your pick")
     arrowTag:SetTextColor(tone[1], tone[2], tone[3], .9)
     arrowTag:SetShown(why and true or manual)
-    local state = quest.ready and "Hand in" or quest.pickup and "Pick up" or "Objective"
+    local state = personAt(quest, place) or quest.ready and "Hand in" or quest.pickup and "Pick up" or "Objective"
     -- A dungeon quest: WoW places it at the dungeon's door. Say so, and once you are
     -- inside there is no outdoor map to point on, so stay quiet instead of nagging.
     local dungeon = quest.id and not quest.pickup and not quest.ready and ns.DungeonOf(quest.id)
