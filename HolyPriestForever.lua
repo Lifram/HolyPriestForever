@@ -361,18 +361,13 @@ local function currentTalent()
     return talentRecommendation
 end
 
--- Opens the talent panel. Never through RunBinding: WoW blocks it for add-ons.
--- Modern clients open the talents tab of the spells panel (PlayerSpellsUtil);
--- older ones have ToggleTalentFrame. If neither works, name the key to press.
+-- Runs after a click on "Open talents": the button itself has already pressed the game's
+-- Talents button (ns.ArmTalentClick). Never open that window from here: it breaks the action
+-- bars in combat. Returns true when the window is open; without that button, names the key.
 local function openTalents()
     if InCombatLockdown and InCombatLockdown() then return end
     if PlayerSpellsFrame and PlayerSpellsFrame:IsShown() then return true end
-    local util = PlayerSpellsUtil
-    if util and util.OpenToClassTalentsTab then
-        pcall(util.OpenToClassTalentsTab)
-        if PlayerSpellsFrame and PlayerSpellsFrame:IsShown() then return true end
-    end
-    if ToggleTalentFrame and pcall(ToggleTalentFrame) then return true end
+    if TalentMicroButton then return false end
     local key = GetBindingKey and public(GetBindingKey("TOGGLETALENTS"))
     if DEFAULT_CHAT_FRAME then
         DEFAULT_CHAT_FRAME:AddMessage("Holy Priest: " .. (type(key) == "string"
@@ -912,9 +907,9 @@ end
 
 -- Every button is a leather button. Pass "primary" for the one main action on a
 -- surface; it gets the brighter fill and top edge instead of Blizzard's red button.
-local function button(label, width, height, anchor, x, y, parent, style)
+local function button(label, width, height, anchor, x, y, parent, style, template)
     parent = parent or frame
-    local control = CreateFrame("Button", nil, parent)
+    local control = CreateFrame("Button", nil, parent, template)
     control:SetSize(width, height)
     control:SetPoint(anchor, parent, anchor, x, y)
     control.fill = paint(control, "BACKGROUND", style == "primary" and {0.37, 0.27, 0.13, 1} or {0.18, 0.145, 0.105, 1})
@@ -1462,7 +1457,7 @@ local function renderCards(entries, worldMarkers)
             view.mapButton = button("Show on map", 122, 26, "BOTTOMLEFT", 29, 11, view)
             view.trackButton = button("Track quest", 110, 26, "BOTTOMLEFT", 159, 11, view)
             view.navigateButton = button("Navigate", 104, 26, "BOTTOMLEFT", 277, 11, view, "primary")
-            view.resetButton = button("Reset session", 122, 26, "BOTTOMLEFT", 29, 11, view)
+            view.resetButton = button("Reset session", 122, 26, "BOTTOMLEFT", 29, 11, view, nil, ns.talentClickTemplate)
             view.moreButton = button("", 110, 26, "BOTTOMLEFT", 271, 11, view)
             view.moreButton:SetScript("OnClick", function()
                 expandedPickupID = expandedPickupID ~= view.quest.id and view.quest.id or nil
@@ -1478,7 +1473,7 @@ local function renderCards(entries, worldMarkers)
                 if ns.IsNavigating(view.quest) then ns.SkipCurrent() else navigate(view.quest) end
                 updateQuestButtons()
             end)
-            view.resetButton:SetScript("OnClick", function() if view.action then view.action() end end)
+            view.resetButton:HookScript("OnClick", function() if view.action then view.action() end end)
             cardViews[index] = view
         end
         view:ClearAllPoints()
@@ -1514,6 +1509,7 @@ local function renderCards(entries, worldMarkers)
         end
         view.quest = entry.quest or false
         view.action = entry.action or false
+        ns.ArmTalentClick(view.resetButton, "", entry.action == openTalents)
         view.resetButton:SetText(entry.actionLabel or "Reset session")
         -- Grow for longer labels ("Mark nearest spot") instead of clipping them.
         view.resetButton:SetWidth(math.max(122, view.resetButton:GetFontString():GetStringWidth() + 28))
@@ -2132,7 +2128,7 @@ do
     end)
 end
 
-local launcher = CreateFrame("Button", "HolyPriestForeverLauncher", UIParent)
+local launcher = CreateFrame("Button", "HolyPriestForeverLauncher", UIParent, ns.talentClickTemplate)
 launcher:SetSize(32, 32)
 launcher:SetFrameStrata("MEDIUM")
 if Minimap then
@@ -2190,11 +2186,12 @@ local function setLauncherCue(kind, title, detail, hint, action)
     if cue.kind == kind and cue.title == title and cue.detail == detail and cue.action == action then return end
     cue.kind, cue.title, cue.detail, cue.hint, cue.action = kind, title, detail, hint, action
     cue.mark:SetShown(kind ~= nil)
+    ns.ArmTalentClick(launcher, "shift-", kind == "talent")
     if GameTooltip and GameTooltip:IsOwned(launcher) then launcherTooltip(launcher) end
 end
 
 launcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-launcher:SetScript("OnClick", function(self, mouseButton)
+launcher:HookScript("OnClick", function(self, mouseButton)
     if mouseButton == "RightButton" then
         ns.SetGuide(not HolyPriestForeverAutoTrack, true)
         launcherTooltip(self)
