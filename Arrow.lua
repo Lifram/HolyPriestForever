@@ -113,8 +113,13 @@ function ns.HideArrowFrame()
 end
 
 -- Quest green while facing the target, through gold amber, to ember red when it is behind you.
-local function headingColor(offset)
+-- While you are dead the world is grey, and so is the arrow: bright ahead, dark behind.
+local function headingColor(offset, dead)
     local miss = math.abs(offset) / math.pi
+    if dead then
+        local shade = .95 - .5 * miss
+        return shade, shade, shade
+    end
     local from, to, t = {.62, 1, .34}, {1, .78, .3}, miss * 2
     if miss >= .5 then from, to, t = to, {1, .32, .22}, miss * 2 - 1 end
     return from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t, from[3] + (to[3] - from[3]) * t
@@ -162,15 +167,30 @@ local function personAt(quest, place)
     return person
 end
 
+local grey = { .78, .78, .78 }
+local wasDead
+-- The parts that are gold in life. Set only when that changes.
+local function setMourning(dead)
+    if dead == wasDead then return end
+    wasDead = dead
+    arrowRim:SetDesaturated(dead)
+    arrowArt:SetDesaturated(dead)  -- its own shading is a little warm
+    local rim = dead and .7 or 1
+    arrowRim:SetVertexColor(rim, rim, rim)
+    if dead then arrowDistance:SetTextColor(grey[1], grey[2], grey[3]) else arrowDistance:SetTextColor(1, .82, 0) end
+end
+
 function ns.UpdateTravelArrow()
     local quest = ns.trip and ns.trip.quest
     local place = quest and quest.location
     if not quest or not place or not arrowFrame:IsShown() then return end
+    local dead = ns.IsDead()
+    setMourning(dead)
     -- Above the arrow: why the guide chose this stop, or that you chose it yourself.
     local pick = ns.TripIsAuto() and ns.brainPick
     local why = pick and pick.quest and pick.quest.id == quest.id and pick.short
     local manual = HolyPriestForeverAutoTrack == true and not ns.TripIsAuto()
-    local tone = why and (pick.urgent and colors.copper or colors.muted) or colors.amber
+    local tone = dead and grey or why and (pick.urgent and colors.copper or colors.muted) or colors.amber
     arrowTag:SetText(why or "Your pick")
     arrowTag:SetTextColor(tone[1], tone[2], tone[3], .9)
     arrowTag:SetShown(why and true or manual)
@@ -275,7 +295,8 @@ function ns.UpdateTravelArrow()
         local tunnel = ns.TunnelAhead(way, 200)
         if tunnel then
             arrowTag:SetText("Tunnel: " .. tunnel)
-            arrowTag:SetTextColor(colors.amber[1], colors.amber[2], colors.amber[3], .9)
+            tone = dead and grey or colors.amber
+            arrowTag:SetTextColor(tone[1], tone[2], tone[3], .9)
             arrowTag:Show()
         end
     end
@@ -284,7 +305,7 @@ function ns.UpdateTravelArrow()
         local offset = (math.atan2(west, north) - facing) % (2 * math.pi)
         if offset > math.pi then offset = offset - 2 * math.pi end
         groundRotation(offset)
-        arrowArt:SetVertexColor(headingColor(offset))
+        arrowArt:SetVertexColor(headingColor(offset, dead))
     end
     -- Round long distances so the number stays short and steady while you travel.
     local step = distance >= 1000 and 100 or distance >= 100 and 10 or 1
