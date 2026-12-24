@@ -7,7 +7,8 @@ version 3. The full text is in `LICENSE`. It comes with no warranty.
 
 ## Third-party material
 
-- **QuestieDB** (GPL-3.0): quest pickup, hand-in, dungeon quest and trainer data.
+- **QuestieDB** (GPL-3.0): quest pickup, hand-in, dungeon quest and trainer data, and
+  where the enemies of a quest live with their levels.
   https://github.com/Questie/QuestieDB. See `QuestieDB-LICENSE.txt`.
 - **Questie** (GPL-3.0): its quest blacklist decides which quests Forever does not
   offer, so they are left out of the data. https://github.com/Questie/Questie

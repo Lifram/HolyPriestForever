@@ -14,12 +14,12 @@ import sys
 from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
-DATA_FILES = ("QuestPickupData.lua", "DungeonQuestData.lua")
+DATA_FILES = ("QuestPickupData.lua", "DungeonQuestData.lua", "QuestEnemyData.lua")
 # How much of the old data may go, or be new, in one update. Real QuestieDB updates moved less than
 # 1% of the quests; Questie's list of hidden quests failing to apply would add about 10%.
 # (share, and a number that is always fine, for the small tables)
 LIMITS = {"quests to pick up": (.05, 20), "turn-ins": (.05, 20), "quest-starting items": (.10, 20),
-          "dungeons": (.10, 2), "dungeon quests": (.15, 20), "maps with quests": (.10, 2)}
+          "dungeons": (.10, 2), "quests with enemies": (.05, 20), "dungeon quests": (.15, 20), "maps with quests": (.10, 2)}
 MOVED_LIMIT = .05  # share of the quests whose giver now stands somewhere else
 
 
@@ -54,7 +54,7 @@ def spot(map_id, x, y):
 
 
 class Data:
-    """What the two generated files hold, read by running them the way the game does."""
+    """What the generated files hold, read by running them the way the game does."""
     def __init__(self, sources):
         # No game or system functions: the files only fill tables.
         lua = lua51.LuaRuntime(encoding="utf-8", register_eval=False, register_builtins=False)
@@ -112,6 +112,16 @@ class Data:
             for _, row in rows(f"DungeonQuests[{name}]", entries.items(),
                                lambda _, r: number(r[0], 1) and text(r[1]) and isinstance(r[2], bool)):
                 dungeon_quests.add(row[0])
+        enemies = set()
+        for quest, found in table("QuestEnemies"):
+            fine = number(quest, 1) and kind(found) == "table" and len(found) > 0
+            for _, objective in found.items() if fine else ():
+                places = list(objective.values())[1:] if kind(objective) == "table" and text(objective[1]) else []
+                fine = fine and len(places) > 0 and all(
+                    kind(p) == "table" and spot(p[1], p[2], p[3]) and number(p[4], 1, 100) and number(p[5], p[4], 100)
+                    for p in places)
+            if fine: enemies.add(quest)
+            else: self.wrong.append(f"QuestEnemies[{quest}] has the wrong shape")
         areas = dict(table("DungeonAreas"))
         for name in sorted(dungeons):
             if not number(areas.get(name), 1): self.wrong.append(f"DungeonAreas has no area for {name}")
@@ -121,6 +131,7 @@ class Data:
             self.wrong.append(f"the QuestieDB version is {self.version!r}, not a number like 1.1.16")
             self.version = None
         self.counts = {"quests to pick up": set(self.givers), "turn-ins": turn_ins, "quest-starting items": items,
+                       "quests with enemies": enemies,
                        "dungeons": dungeons, "dungeon quests": dungeon_quests, "maps with quests": self.maps}
 
 
@@ -129,6 +140,7 @@ def jumps(old, new):
     problems = []
     for name, (share, always_fine) in LIMITS.items():
         before, after = old.counts[name], new.counts[name]
+        if not before: continue  # a kind of data the old version did not have yet
         allowed = max(always_fine, share * len(before))
         for change, word in ((before - after, "gone"), (after - before, "new")):
             if len(change) > allowed:
@@ -150,7 +162,9 @@ def committed(folder, revision):
     def show(name):
         return subprocess.run(["git", "show", f"{revision}:{name}"], cwd=folder, check=True,
                               capture_output=True).stdout.decode("utf-8")
-    return {name: show(name) for name in DATA_FILES}
+    listed = subprocess.run(["git", "ls-tree", "--name-only", revision, *DATA_FILES], cwd=folder, check=True,
+                            capture_output=True).stdout.decode("utf-8").split()
+    return {name: show(name) for name in DATA_FILES if name in listed}
 
 
 def check(folder, old_sources, accept_changes=False):

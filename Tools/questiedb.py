@@ -80,22 +80,30 @@ class QuestieDB:
                 values[name] = stored
         return values
 
+    def value(self, kind, entry_id, index):
+        """One field of a Quest, Npc or Item, wherever it is stored."""
+        stored = self.field(f"X-{kind}-{entry_id}-{index}")
+        return stored if stored is not None else element(self.field(f"X-{kind}-{entry_id}-S"), index)
+
+    def spawns(self, npc_id):
+        """{uiMapID: [(x, y), ...]} in percent of the map."""
+        spawns = self.field(f"X-Npc-{npc_id}-7")
+        # CBOR encodes a map whose keys run 1..n (e.g. only area 1, Dun Morogh) as a list.
+        if isinstance(spawns, list):
+            spawns = {i + 1: coords for i, coords in enumerate(spawns) if coords}
+        points = {}
+        for area, coords in (spawns.items() if isinstance(spawns, dict) else ()):
+            map_id = self.map_ids.get(area)
+            for coord in coords if map_id else ():
+                x, y = coord[:2]
+                if 0 < x <= 100 and 0 < y <= 100: points.setdefault(map_id, []).append((x, y))
+        return points
+
     def npc(self, npc_id):
         """(name, faction 'A'/'H'/'AH'/..., {uiMapID: (x, y)}) with the NPC's first spawn on each map."""
         if npc_id not in self._npcs:
             row = self.field(f"X-Npc-{npc_id}-S")
-            spawns = self.field(f"X-Npc-{npc_id}-7")
-            # CBOR encodes a map whose keys run 1..n (e.g. only area 1, Dun Morogh) as a list.
-            if isinstance(spawns, list):
-                spawns = {i + 1: coords for i, coords in enumerate(spawns) if coords}
-            points = {}
-            if isinstance(spawns, dict):
-                for area, coords in spawns.items():
-                    map_id = self.map_ids.get(area)
-                    if not map_id: continue
-                    for coord in coords:
-                        x, y = coord[:2]
-                        if 0 < x <= 100 and 0 < y <= 100:
-                            points.setdefault(map_id, (round(x / 100, 4), round(y / 100, 4)))
+            points = {map_id: (round(coords[0][0] / 100, 4), round(coords[0][1] / 100, 4))
+                      for map_id, coords in self.spawns(npc_id).items()}
             self._npcs[npc_id] = element(row, 1), element(row, 13), points
         return self._npcs[npc_id]

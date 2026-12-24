@@ -20,7 +20,7 @@ sys.path.insert(0, str(TOOLS))
 import export_quest_data  # noqa: E402
 
 RELEASES = "https://api.github.com/repos/Questie/QuestieDB/releases/latest"
-DATA_FILES = ("QuestPickupData.lua", "DungeonQuestData.lua")
+DATA_FILES = ("QuestPickupData.lua", "DungeonQuestData.lua", "QuestEnemyData.lua")
 
 
 TIMEOUT = 60  # seconds

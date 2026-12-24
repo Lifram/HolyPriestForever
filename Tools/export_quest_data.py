@@ -1,4 +1,4 @@
-"""Regenerate QuestPickupData.lua and DungeonQuestData.lua from a QuestieDB Forever release.
+"""Regenerate QuestPickupData.lua, DungeonQuestData.lua and QuestEnemyData.lua from a QuestieDB Forever release.
 
 Usage:  python -I export_quest_data.py <path to QuestieDB folder> [output folder]
 The output folder defaults to the add-on folder (the parent of this Tools folder).
@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
 from questiedb import QuestieDB, element  # noqa: E402
+from enemy_areas import quest_enemies  # noqa: E402
 from questie_blacklist import forever_hidden  # noqa: E402
 
 PRIEST = 16  # class bitmask bit for Priest
@@ -88,7 +89,8 @@ def main(source, out_dir, hidden=None):
     if hidden is None:
         hidden, where = forever_hidden()
         print(f"Questie hides {len(hidden)} quests on Forever (from {where})")
-    pickups, turn_ins, dungeons, start_items = {}, {}, {}, {}
+    pickups, turn_ins, dungeons, start_items, enemies = {}, {}, {}, {}, {}
+    indoors = {db.map_ids[area] for area in DUNGEON_AREAS if area in db.map_ids}
     counts = dict(quests=0, other_class=0, unverifiable=0, hidden=0)
     for quest_id in db.quest_ids():
         quest = db.quest(quest_id)
@@ -113,6 +115,13 @@ def main(source, out_dir, hidden=None):
                                                  "requiredRanks", "disabledByQuest"))
             dungeons.setdefault(dungeon, []).append((quest_id, title, plain))
 
+        # Who the enemies are friendly to matters only for the side that can take the quest.
+        races = quest["requiredRaces"] or 0
+        sides = [side for side, bits in (("A", ALLIANCE_RACES), ("H", HORDE_RACES)) if not races or races & bits]
+        if not dungeon:
+            found = quest_enemies(db, quest_id, sides or ["A", "H"], indoors)
+            if found: enemies[quest_id] = found
+
         # Items in the bags that begin this quest ("This Item Begins a Quest"), for the bag check.
         for item_id in ids(element(quest["startedBy"], 3)):
             start_items.setdefault(item_id, (quest_id, minimum if isinstance(minimum, int) else 0))
@@ -134,7 +143,6 @@ def main(source, out_dir, hidden=None):
         if any(not isinstance(v, int) or v <= 0 for v in [*group, *single]):
             continue
         starters = ids(element(quest["startedBy"], 1))
-        races = quest["requiredRaces"] or 0
         for npc_id in starters:
             name, faction, points = db.npc(npc_id)
             if not isinstance(name, str):
@@ -185,6 +193,13 @@ def main(source, out_dir, hidden=None):
         for dungeon in sorted(dungeons):
             f.write(f"    [{lua_string(dungeon)}] = {areas[dungeon]},\n")
         f.write("}\n")
+    with (out / "QuestEnemyData.lua").open("w", encoding="utf-8", newline="\n") as f:
+        f.write(header + "local _, ns = ...\n-- Quest = {objective, {map, x, y, usual levels from, to}, ...}, ...\nns.QuestEnemies = {\n")
+        for quest_id, found in sorted(enemies.items()):
+            parts = ["{" + ",".join([lua_string(name), *("{" + ",".join(map(str, place)) + "}" for place in places)]) + "}"
+                     for name, places in found]
+            f.write(f"    [{quest_id}] = {{{','.join(parts)}}},\n")
+        f.write("}\n")
     rows = sum(len(v) for v in pickups.values())
     quests = {quest_id for rows_on_map in pickups.values() for quest_id, *_ in rows_on_map}
     added = len(quests - previous_quests) if previous_quests else 0
@@ -197,7 +212,8 @@ def main(source, out_dir, hidden=None):
     print(f"QuestieDB {db.version}: {counts['quests']} quests, {counts['other_class']} for other classes, "
           f"{counts['unverifiable']} with unverifiable requirements, {counts['hidden']} not offered on Forever")
     print(f"Wrote {rows} pickup rows on {len(pickups)} maps, {len(turn_ins)} turn-ins, "
-          f"{sum(len(v) for v in dungeons.values())} dungeon quests, {len(start_items)} quest-starting items to {out}")
+          f"{sum(len(v) for v in dungeons.values())} dungeon quests, {len(start_items)} quest-starting items, "
+          f"{len(enemies)} quests with enemies to {out}")
     if previous_quests:
         print(f"Compared with the previous data (QuestieDB {previous_version}): {added} new quests, {removed} removed")
     return dict(version=db.version, previous=previous_version, added=added, removed=removed)
