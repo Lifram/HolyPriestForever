@@ -201,25 +201,12 @@ local function waysTo(graph, x, y, pause)
     return ways
 end
 
--- The way from (x, y) on a map to a place: world points from you to the place, and its
--- length in yards. Nothing when a straight line is as good, or the roads are not known.
-local ways, path, pathX, pathY, onRoads
-function ns.RoadPath(mapID, x, y, place)
-    if not place then return end
-    if UnitOnTaxi and UnitOnTaxi("player") then return end
-    local here, there = ns.WorldPosition(mapID, x, y), ns.WorldPosition(place.mapID, place.x, place.y)
-    if not (here and there and here.continent == there.continent) then return end
-    local graph = roadGraph(here.continent)
-    if not graph then return end
-    if not ways or ways.graph ~= graph or ways.x ~= there.x or ways.y ~= there.y then
-        ways, pathX, onRoads = waysTo(graph, there.x, there.y), nil, false
-    end
-    -- Standing still, or a step further: the way has not changed.
-    if pathX and length(pathX, pathY, here.x, here.y) < 2 then return path, path and path.length end
-    pathX, pathY, path = here.x, here.y, nil
-    local bestCost, startX, startY, first, joint, tunnel = offCost(graph, here.x, here.y, there.x, there.y)
-    -- The roads have to be clearly better to be taken up, so near ties never flicker.
-    if not onRoads then bestCost = bestCost * .92 end
+-- The cheapest way from a world spot along `ways` to the place they lead to, as points.
+-- Two points: straight there.
+local function planWay(ways, here)
+    local graph = ways.graph
+    local bestCost, startX, startY, first, joint, tunnel = offCost(graph, here.x, here.y, ways.x, ways.y)
+    bestCost = bestCost * .92  -- the roads have to be clearly better to be worth following
     local seen = {}
     local function try(segment)
         local px, py, t = onSegment(segment, here.x, here.y)
@@ -238,9 +225,9 @@ function ns.RoadPath(mapID, x, y, place)
         if (step - 1) * bucketSize * offRoad >= bestCost then break end
         ring(graph, here.x, here.y, step, seen, try)
     end
-    onRoads = startX ~= nil
-    if not startX then return end
-    path = { { x = here.x, y = here.y }, { x = startX, y = startY } }
+    local start, goal = { x = here.x, y = here.y }, { x = ways.x, y = ways.y }
+    if not startX then return { start, goal } end
+    local path = { start, { x = startX, y = startY } }
     while first do
         path[#path + 1] = { x = first.x, y = first.y, tunnel = tunnel }  -- tunnel: the leg up to here
         local following = ways.following[first]
@@ -248,11 +235,85 @@ function ns.RoadPath(mapID, x, y, place)
         joint, first = ways.leave[first], following
     end
     if joint then path[#path + 1] = { x = joint.x, y = joint.y } end
-    path[#path + 1] = { x = there.x, y = there.y }
-    path.continent, path.length = graph.continent, 0
-    for index = 2, #path do
-        path.length = path.length + length(path[index - 1].x, path[index - 1].y, path[index].x, path[index].y)
+    path[#path + 1] = goal
+    -- Where the way turns back on itself around a cliff (see ns.PointAlong). A corner can be two
+    -- points almost in one spot, so look at the legs before and after it.
+    for index = 2, #path - 1 do
+        local a, b, after = path[index - 1], path[index], index + 1
+        while path[after] and length(b.x, b.y, path[after].x, path[after].y) < 5 do after = after + 1 end
+        local c, size = path[after], length(a.x, a.y, b.x, b.y)
+        if c and size >= 5 then
+            local turn = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)
+            local further = length(b.x, b.y, c.x, c.y)
+            if turn < -.3 * size * further then
+                -- Cutting the corner, from 40 yards before it to 40 yards after it.
+                local before, past = min(1, 40 / size), min(1, 40 / further)
+                local fromX, fromY = b.x + (a.x - b.x) * before, b.y + (a.y - b.y) * before
+                local toX, toY = b.x + (c.x - b.x) * past, b.y + (c.y - b.y) * past
+                for at = 0, 1, .1 do
+                    if steep(graph, fromX + (toX - fromX) * at, fromY + (toY - fromY) * at) then b.turnsBack = true end
+                end
+            end
+        end
     end
+    return path
+end
+
+-- The way you are following: plan holds its points, leg the one you are walking from. It is
+-- kept until you stray from it or a much shorter one opens up. Choosing again at every step
+-- made the arrow swing round wherever two ways are nearly as good, such as beside a cliff.
+local strayed, atCorner, lookAgain = 30, 12, 50
+local plan, leg, chosenAt
+-- The rest of a plan from here, with its length.
+local function restOf(plan, leg, here)
+    local rest = { { x = here.x, y = here.y }, length = 0 }
+    for index = leg + 1, #plan do
+        rest[#rest + 1] = plan[index]
+        rest.length = rest.length + length(rest[#rest - 1].x, rest[#rest - 1].y, plan[index].x, plan[index].y)
+    end
+    return rest
+end
+-- Moves leg along with you. False once you have strayed.
+local function stillOnPlan(here)
+    local nearest, ahead = huge, 0
+    for index = leg, #plan - 1 do
+        local a, b = plan[index], plan[index + 1]
+        local x, y = onSegment({ a = a, b = b }, here.x, here.y)
+        local away = length(here.x, here.y, x, y)
+        if away <= nearest then nearest, leg = away, index end  -- at a bend: the leg after it
+        ahead = ahead + length(x, y, b.x, b.y)
+        if ahead > 100 then break end
+    end
+    while leg < #plan - 1 and length(here.x, here.y, plan[leg + 1].x, plan[leg + 1].y) < atCorner do leg = leg + 1 end
+    return nearest <= strayed
+end
+
+-- The way from (x, y) on a map to a place: world points from you to the place, and its
+-- length in yards. Nothing when a straight line is as good, or the roads are not known.
+local ways, path, pathX, pathY
+function ns.RoadPath(mapID, x, y, place)
+    if not place then return end
+    if UnitOnTaxi and UnitOnTaxi("player") then return end
+    local here, there = ns.WorldPosition(mapID, x, y), ns.WorldPosition(place.mapID, place.x, place.y)
+    if not (here and there and here.continent == there.continent) then return end
+    local graph = roadGraph(here.continent)
+    if not graph then return end
+    if not ways or ways.graph ~= graph or ways.x ~= there.x or ways.y ~= there.y then
+        ways, pathX, plan = waysTo(graph, there.x, there.y), nil, nil
+    end
+    -- Standing still, or a step further: the way has not changed.
+    if pathX and length(pathX, pathY, here.x, here.y) < 2 then return path, path and path.length end
+    pathX, pathY, path = here.x, here.y, nil
+    local onPlan = plan and stillOnPlan(here)
+    if onPlan and #plan > 2 then path = restOf(plan, leg, here) end
+    if not onPlan or path and length(here.x, here.y, chosenAt.x, chosenAt.y) > lookAgain then
+        local other = planWay(ways, here)
+        local rest = restOf(other, 1, here)
+        chosenAt = here
+        if not onPlan or rest.length < .7 * path.length then plan, leg, path = other, 1, rest end
+    end
+    if #plan == 2 then path = nil; return end  -- straight there
+    path.continent = graph.continent
     return path, path.length
 end
 
@@ -353,7 +414,8 @@ function ns.TunnelAhead(way, yards)
 end
 
 -- The point this many yards along a way: what the arrow points at, so it turns
--- smoothly into a bend instead of swinging round at every corner.
+-- smoothly into a bend instead of swinging round at every corner. Where the way turns back
+-- around a cliff it points at that corner until you are there: further along is behind you.
 function ns.PointAlong(way, yards)
     for index = 2, #way do
         local a, b = way[index - 1], way[index]
@@ -362,6 +424,7 @@ function ns.PointAlong(way, yards)
             return a.x + (b.x - a.x) * yards / size, a.y + (b.y - a.y) * yards / size
         end
         yards = yards - size
+        if b.turnsBack then return b.x, b.y end
     end
     return way[#way].x, way[#way].y
 end
