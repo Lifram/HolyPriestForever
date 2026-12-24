@@ -31,10 +31,10 @@ arrowFrame:SetScript("OnEnter", function(self)
         GameTooltip:AddLine(pick.sentence, .8, .8, .8, true)
         for _, note in ipairs(pick.notes or {}) do GameTooltip:AddLine(note, colors.copper[1], colors.copper[2], colors.copper[3], true) end
     else
-        GameTooltip:AddLine(ns.TripIsAuto() and "Following your route." or HolyPriestForeverAutoTrack and "You picked this stop, so the guide is paused here." or "Your chosen destination.", .8, .8, .8)
+        GameTooltip:AddLine(quest and quest.body and "The way back to where you died." or ns.TripIsAuto() and "Following your route." or HolyPriestForeverAutoTrack and "You picked this stop, so the guide is paused here." or "Your chosen destination.", .8, .8, .8)
     end
     GameTooltip:AddLine("Shift-drag to move · Shift-right-click to "
-        .. (ns.TripIsAuto() and "skip this stop." or HolyPriestForeverAutoTrack and "return to the guided route." or "stop."), 1, 1, 1, true)
+        .. (quest and quest.body and "hide the arrow." or ns.TripIsAuto() and "skip this stop." or HolyPriestForeverAutoTrack and "return to the guided route." or "stop."), 1, 1, 1, true)
     GameTooltip:Show()
 end)
 arrowFrame:SetScript("OnLeave", function(self)
@@ -79,6 +79,7 @@ arrowTag:Hide()
 
 local arrivalYards, arrivedAt = 8, nil
 local areaYards, areaExitYards, areaAt = 60, 90, nil
+local bodyYards, bodyExitYards = 30, 40  -- WoW lets a ghost come back within about 39 yards
 -- Which dungeon a quest belongs to, from the generated dungeon quest list.
 function ns.DungeonOf(id)
     if not ns.dungeonByQuest then
@@ -173,7 +174,7 @@ function ns.UpdateTravelArrow()
     arrowTag:SetText(why or "Your pick")
     arrowTag:SetTextColor(tone[1], tone[2], tone[3], .9)
     arrowTag:SetShown(why and true or manual)
-    local state = personAt(quest, place) or quest.ready and "Hand in" or quest.pickup and "Pick up" or "Objective"
+    local state = quest.body and "Your body" or personAt(quest, place) or quest.ready and "Hand in" or quest.pickup and "Pick up" or "Objective"
     -- A dungeon quest: WoW places it at the dungeon's door. Say so, and once you are
     -- inside there is no outdoor map to point on, so stay quiet instead of nagging.
     local dungeon = quest.id and not quest.pickup and not quest.ready and ns.DungeonOf(quest.id)
@@ -224,7 +225,15 @@ function ns.UpdateTravelArrow()
     local distance = math.sqrt(north * north + west * west)
     -- One short word under the number: the zone when it is elsewhere, else the step.
     if otherZone and place.name ~= "" then state = place.name end
-    if distance <= arrivalYards then
+    if quest.body then
+        if distance <= (areaAt and bodyExitYards or bodyYards) then
+            areaAt = areaAt or GetTime()
+            arrowHolder:Hide()
+            arrowDistance:SetText("Close enough")
+            arrowState:SetText(state)
+            return
+        end
+    elseif distance <= arrivalYards then
         if ns.TripIsAuto() and not ns.trip.approached then
             -- The guide picked a stop you already stand at (the same NPC's next quest):
             -- no second "You have arrived". Counts as reached, so it ends on the next frame.

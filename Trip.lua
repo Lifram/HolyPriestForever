@@ -273,7 +273,7 @@ function ns.SetHandedIn(questID, done)
     ns.autoDismissed[questID .. ":hand-in"], ns.autoDismissed[questID .. ":objective"] = done, done
 end
 function ns.AutoNavigate(data, route)
-    if not (data and data.quests) or (InCombatLockdown and InCombatLockdown()) then return end
+    if not (data and data.quests) or (InCombatLockdown and InCombatLockdown()) or ns.IsDead() then return end
     local trip = ns.trip
     if trip and not trip.auto then return end
     local current = trip and trip.quest
@@ -307,7 +307,7 @@ end
 -- WoW also moves its tracking by itself around a hand-in, a new quest or a login. That is
 -- not your pick: keep the trip, and put the tracking back on it.
 function ns.FollowTracker()
-    if InCombatLockdown and InCombatLockdown() then return end
+    if InCombatLockdown and InCombatLockdown() or ns.IsDead() then return end
     local ok, id = pcall(trackedQuestID)
     local trip = ns.trip
     local current = trip and trip.quest
@@ -360,6 +360,86 @@ local function updateQuestWaypoint(turnedInID)
     if ns.trip and ns.trip.key == key then ns.EndTrip() end
 end
 
+-- While you are dead no quest is any use: the trip steps aside, and once you are a ghost the
+-- arrow leads to your body. Back alive, the trip you picked (or the guide) carries on.
+function ns.IsDead() return UnitIsDeadOrGhost ~= nil and public(UnitIsDeadOrGhost("player")) == true end
+
+local function bodyPlace()
+    if not (C_DeathInfo and C_DeathInfo.GetCorpseMapPosition and C_Map and C_Map.GetBestMapForUnit) then return end
+    -- The graveyard can be in the next zone: walk up to a map that shows the body.
+    local mapID = public(C_Map.GetBestMapForUnit("player"))
+    for _ = 1, 5 do
+        local info = type(mapID) == "number" and mapID > 0 and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+        if not info or type(info.mapType) == "number" and info.mapType <= 1 then return end
+        local ok, x, y = pcall(function()
+            local point = public(C_DeathInfo.GetCorpseMapPosition(mapID))
+            if point then return point:GetXY() end
+        end)
+        x, y = public(x), public(y)
+        if ok and validPosition(x, y) and x + y > 0 then return { mapID = mapID, name = "", x = x, y = y } end
+        mapID = info.parentMapID
+    end
+end
+
+local watch = CreateFrame("Frame", "HolyPriestForeverBodyWatch")
+watch:Hide()
+local death  -- while dead: { guiding, resume (your own trip), pinned, led, hidden }
+-- again: you turned the guide on, so show the way even if you hid it before.
+function ns.FollowBody(again)
+    local dead, trip = ns.IsDead(), ns.trip
+    if not dead and not death then watch:Hide(); return end
+    watch:Show()  -- looks again every second: the body's place can come late, combat can be on
+    if InCombatLockdown and InCombatLockdown() then return end
+    if not dead then
+        local before = death
+        death = nil
+        watch:Hide()
+        if trip and trip.quest.body then ns.EndTrip() end
+        if before.resume and not (ns.trip and not ns.trip.auto) then
+            ns.StartTrip(before.resume, { forceMapPin = before.pinned })
+        end
+        ns.RefreshGuide()
+        return
+    end
+    if not death then
+        death = { guiding = HolyPriestForeverAutoTrack == true or trip ~= nil }
+        if trip then
+            if not trip.auto then death.resume, death.pinned = trip.quest, ns.SavedPinKey() == trip.key end
+            ns.EndTrip()
+        end
+        ns.brainPick = nil
+    end
+    if again then death.guiding, death.hidden = true, nil end
+    trip = ns.trip
+    local leading = trip and trip.quest.body
+    if trip and not leading then death.resume = nil; return end  -- you picked something else since
+    if death.led and not leading and not again then death.hidden = true end
+    if not death.guiding or death.hidden or public(UnitIsGhost("player")) ~= true then return end
+    local place = bodyPlace()
+    if not place then return end
+    if leading then
+        -- Only a real change: a new place means a new road search.
+        local old, new = trip.quest.location, place
+        local from, to = ns.WorldPosition(old.mapID, old.x, old.y), ns.WorldPosition(new.mapID, new.x, new.y)
+        if from and to and (from.continent ~= to.continent or math.abs(from.x - to.x) + math.abs(from.y - to.y) > 10) then
+            trip.quest.location = place
+        end
+        return
+    end
+    death.led = true
+    ns.StartTrip({ title = "Your body", body = true, location = place }, { auto = true })
+end
+for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_ENTERING_WORLD" }) do
+    watch:RegisterEvent(event)
+end
+watch:SetScript("OnEvent", function() ns.FollowBody() end)
+local sinceLook = 0
+watch:SetScript("OnUpdate", function(_, elapsed)
+    sinceLook = sinceLook + elapsed
+    if sinceLook < 1 then return end
+    sinceLook = 0
+    ns.FollowBody()
+end)
 
 ns.nav = {
     navigate = navigate, openQuest = openQuest, canOpen = canOpen, canTrack = canTrack,

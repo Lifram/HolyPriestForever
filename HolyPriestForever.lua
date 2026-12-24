@@ -1257,6 +1257,7 @@ local function updateQuestButtons()
         end
     end
 end
+function ns.RefreshGuide() refresh() end
 function ns.OnNavigationChanged()
     updateQuestButtons()
     -- The Route page names the trip, so redraw it once the change has settled.
@@ -1896,6 +1897,7 @@ function ns.SetGuide(enabled, announce)
     HolyPriestForeverPinned = false
     if enabled then
         HolyPriestForeverAutoTracker:Show()
+        if ns.IsDead() then ns.FollowBody(true) end
     else
         HolyPriestForeverAutoTracker:Hide()
         if ns.TripIsAuto() then ns.EndTrip() end
@@ -1909,7 +1911,9 @@ function ns.SkipCurrent()
     local trip = ns.trip
     if not trip then return end
     local quest = trip.quest
-    if trip.auto then
+    if quest.body then
+        ns.EndTrip()  -- hidden until you are alive again
+    elseif trip.auto then
         routeUI.skip(quest)
     else
         ns.StopNavigation(quest)
