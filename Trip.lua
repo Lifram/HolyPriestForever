@@ -12,18 +12,9 @@ local function openQuest(quest)
         questFeedback("Open the quest map after combat.")
         return
     end
-    -- Blizzard's quest-details action selects the quest's map and pings its native marker.
-    if quest.location and not quest.pickup and type(quest.id) == "number" and QuestMapFrame_OpenToQuestDetails
-        and displayMap == quest.location.mapID then
-        local ok = pcall(QuestMapFrame_OpenToQuestDetails, quest.id)
-        if ok and (not WorldMapFrame or WorldMapFrame:IsShown()) then
-            ns.DrawMapRouteSoon()
-            ns.journal.frame:Hide()
-            return
-        end
-    end
-    if quest.location and displayMap and OpenWorldMap then
-        local ok = pcall(OpenWorldMap, displayMap)
+    -- The one way to open the map that leaves its markers working in combat (see ns.PressOnClick).
+    if quest.location and displayMap and C_Map and C_Map.OpenWorldMap then
+        local ok = pcall(C_Map.OpenWorldMap, displayMap)
         if ok and (not WorldMapFrame or WorldMapFrame:IsShown()) then
             ns.DrawMapRouteSoon()
             ns.journal.frame:Hide()

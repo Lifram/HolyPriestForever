@@ -362,7 +362,7 @@ local function currentTalent()
 end
 
 -- Runs after a click on "Open talents": the button itself has already pressed the game's
--- Talents button (ns.ArmTalentClick). Never open that window from here: it breaks the action
+-- Talents button (ns.PressOnClick). Never open that window from here: it breaks the action
 -- bars in combat. Returns true when the window is open; without that button, names the key.
 local function openTalents()
     if InCombatLockdown and InCombatLockdown() then return end
@@ -1457,7 +1457,7 @@ local function renderCards(entries, worldMarkers)
             view.mapButton = button("Show on map", 122, 26, "BOTTOMLEFT", 29, 11, view)
             view.trackButton = button("Track quest", 110, 26, "BOTTOMLEFT", 159, 11, view)
             view.navigateButton = button("Navigate", 104, 26, "BOTTOMLEFT", 277, 11, view, "primary")
-            view.resetButton = button("Reset session", 122, 26, "BOTTOMLEFT", 29, 11, view, nil, ns.talentClickTemplate)
+            view.resetButton = button("Reset session", 122, 26, "BOTTOMLEFT", 29, 11, view, nil, ns.pressTemplate)
             view.moreButton = button("", 110, 26, "BOTTOMLEFT", 271, 11, view)
             view.moreButton:SetScript("OnClick", function()
                 expandedPickupID = expandedPickupID ~= view.quest.id and view.quest.id or nil
@@ -1509,7 +1509,7 @@ local function renderCards(entries, worldMarkers)
         end
         view.quest = entry.quest or false
         view.action = entry.action or false
-        ns.ArmTalentClick(view.resetButton, "", entry.action == openTalents)
+        ns.PressOnClick(view.resetButton, "", entry.action == openTalents and TalentMicroButton)
         view.resetButton:SetText(entry.actionLabel or "Reset session")
         -- Grow for longer labels ("Mark nearest spot") instead of clipping them.
         view.resetButton:SetWidth(math.max(122, view.resetButton:GetFontString():GetStringWidth() + 28))
@@ -2128,7 +2128,7 @@ do
     end)
 end
 
-local launcher = CreateFrame("Button", "HolyPriestForeverLauncher", UIParent, ns.talentClickTemplate)
+local launcher = CreateFrame("Button", "HolyPriestForeverLauncher", UIParent, ns.pressTemplate)
 launcher:SetSize(32, 32)
 launcher:SetFrameStrata("MEDIUM")
 if Minimap then
@@ -2182,15 +2182,26 @@ local function launcherTooltip(self)
     GameTooltip:Show()
 end
 
-local function setLauncherCue(kind, title, detail, hint, action)
+local function setLauncherCue(kind, title, detail, hint, action, opensBags)
     if cue.kind == kind and cue.title == title and cue.detail == detail and cue.action == action then return end
     cue.kind, cue.title, cue.detail, cue.hint, cue.action = kind, title, detail, hint, action
+    cue.opensBags = opensBags
     cue.mark:SetShown(kind ~= nil)
-    ns.ArmTalentClick(launcher, "shift-", kind == "talent")
     if GameTooltip and GameTooltip:IsOwned(launcher) then launcherTooltip(launcher) end
 end
 
 launcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+-- Which of the game's buttons a Shift-click presses. With Shift held the backpack toggles all
+-- bags, so leave it alone when they are open.
+launcher:SetScript("PreClick", function(self)
+    local target
+    if cue.kind == "talent" then
+        target = TalentMicroButton
+    elseif cue.opensBags and not (IsAnyBagOpen and IsAnyBagOpen()) then
+        target = MainMenuBarBackpackButton
+    end
+    ns.PressOnClick(self, "shift-", target)
+end)
 launcher:HookScript("OnClick", function(self, mouseButton)
     if mouseButton == "RightButton" then
         ns.SetGuide(not HolyPriestForeverAutoTrack, true)
@@ -2398,7 +2409,7 @@ do
             setLauncherCue("bag", bagCue.title, bagCue.detail, bagCue.hint, function()
                 bagCue.action()
                 refreshAmbient()
-            end)
+            end, bagCue.opensBags)
         elseif not blocked and nearby and mapID ~= dismissedMap
             and not (HolyPriestForeverRumors and HolyPriestForeverRumors[mapID]) then
             setLauncherCue("rumor", "Nearby rumor",

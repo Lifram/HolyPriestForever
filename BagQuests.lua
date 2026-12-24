@@ -129,13 +129,13 @@ function bagQuests.Cue()
     local function acknowledge()
         HolyPriestForeverBagSeen = HolyPriestForeverBagSeen or {}
         HolyPriestForeverBagSeen[entry.itemID] = state(entry)
-        if entry.ready and type(OpenAllBags) == "function" then pcall(OpenAllBags) end
     end
     return {
         title = entry.ready and "Quest item in your bags" or "Keep this quest item",
         detail = detail,
         hint = entry.ready and "Shift-left-click to open your bags." or "Shift-left-click to dismiss.",
         action = acknowledge,
+        opensBags = entry.ready,
     }
 end
 

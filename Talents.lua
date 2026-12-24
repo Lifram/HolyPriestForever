@@ -122,15 +122,3 @@ function ns.GetTalentRecommendation(level, style)
     recommendation.buildName = leveling and "Wowhead leveling build" or "Wowhead Dungeon build"
     return recommendation
 end
-
--- Opening the talents window also changes the action buttons. When add-on code opens it, WoW
--- treats the bars as touched by the add-on and refuses part of their code in combat. So our
--- buttons (InsecureActionButtonTemplate, idle in combat) press the game's own Talents button
--- instead. Give them their own click with HookScript: SetScript would remove the template's.
-ns.talentClickTemplate = "InsecureActionButtonTemplate"
-function ns.ArmTalentClick(control, prefix, armed)
-    local target = armed and TalentMicroButton or nil
-    control:SetAttribute("useOnKeyDown", false)
-    control:SetAttribute(prefix .. "type1", target and "click" or nil)
-    control:SetAttribute(prefix .. "clickbutton1", target)
-end

@@ -87,6 +87,18 @@ local function playerMap()
     return mapID, nil, nil, width, height
 end
 util.playerMap = playerMap
+
+-- WoW treats whatever add-on code opens as touched by the add-on, and refuses part of that
+-- window's code in combat. Opening the talents that way broke the action bars and party frames.
+-- So never open the game's windows from here. A button made from this template (idle in combat)
+-- presses the game's own button instead; the map has C_Map.OpenWorldMap. Give such a button its
+-- own click with HookScript: SetScript would remove the template's.
+ns.pressTemplate = "InsecureActionButtonTemplate"
+function ns.PressOnClick(control, prefix, target)
+    control:SetAttribute("useOnKeyDown", false)
+    control:SetAttribute(prefix .. "type1", target and "click" or nil)
+    control:SetAttribute(prefix .. "clickbutton1", target or nil)
+end
 util.public, util.plain, util.mapName, util.validPosition = public, plain, mapName, validPosition
 ns.WorldPosition = worldPosition
 util.colors, util.tint, util.questFeedback, util.worldPosition = colors, tint, questFeedback, worldPosition
