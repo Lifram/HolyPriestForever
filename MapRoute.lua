@@ -218,6 +218,9 @@ function ns.DrawMapRoute(quest)
     local count = math.floor(length / spacing) + 1
     local segments = routeFrame.segments
     local current = #legs  -- the leg the dots have reached
+    -- Gold to a quest, the pale grey of the tombstone to your body.
+    local red, green, blue = 1, .72, .12
+    if quest.body then red, green, blue = .82, .78, .76 end
     for index = 1, math.max(count, #segments) do
         local segment = segments[index]
         if index <= count then
@@ -229,7 +232,6 @@ function ns.DrawMapRoute(quest)
                     texture:SetTexture("Interface\\AddOns\\HolyPriestForever\\RouteDot")
                 end
                 segment.edge:SetVertexColor(.12, .06, .01, .85)
-                segment.fill:SetVertexColor(1, .72, .12, 1)
                 segments[index] = segment
             end
             local along = skipStart + length - (index - 1) * spacing
@@ -239,6 +241,7 @@ function ns.DrawMapRoute(quest)
             local x, y = leg.x + leg.dx * share, leg.y + leg.dy * share
             segment.edge:SetSize(6 * unit, 6 * unit)
             segment.fill:SetSize(4 * unit, 4 * unit)
+            segment.fill:SetVertexColor(red, green, blue)  -- each time: the dots are reused
             for _, texture in ipairs({ segment.edge, segment.fill }) do
                 texture:ClearAllPoints()
                 texture:SetPoint("CENTER", routeFrame, "TOPLEFT", x, y)
