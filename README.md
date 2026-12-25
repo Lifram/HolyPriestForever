@@ -1,6 +1,6 @@
 # Holy Priest Planner
 
-A levelling guide for Holy priests in **WoW: Forever**.
+A Holy priest leveling guide for **WoW: Forever**: a free addon that shows you where to go next.
 
 An arrow takes you to your next stop along the roads: a quest to hand in, an objective or a new quest giver. It moves on by itself as you play, and you can pick your own stop at any time.
 
