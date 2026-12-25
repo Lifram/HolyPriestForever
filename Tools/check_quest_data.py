@@ -19,7 +19,8 @@ DATA_FILES = ("QuestPickupData.lua", "DungeonQuestData.lua", "QuestEnemyData.lua
 # 1% of the quests; Questie's list of hidden quests failing to apply would add about 10%.
 # (share, and a number that is always fine, for the small tables)
 LIMITS = {"quests to pick up": (.05, 20), "turn-ins": (.05, 20), "quest-starting items": (.10, 20),
-          "dungeons": (.10, 2), "quests with enemies": (.05, 20), "dungeon quests": (.15, 20), "maps with quests": (.10, 2)}
+          "dungeons": (.10, 2), "quests with enemies": (.05, 20), "quests that want items": (.05, 20),
+          "dungeon quests": (.15, 20), "maps with quests": (.10, 2)}
 MOVED_LIMIT = .05  # share of the quests whose giver now stands somewhere else
 
 
@@ -103,6 +104,13 @@ class Data:
                                            lambda key, r: number(key, 1) and text(r[0]) and spot(r[1], r[2], r[3]))}
         items = {key for key, _ in rows("QuestStartItems", table("QuestStartItems"),
                                         lambda key, r: number(key, 1) and number(r[0], 1) and number(r[1], 0))}
+        wanted = set()
+        for quest, found in table("QuestItems"):
+            fine = number(quest, 1) and kind(found) == "table" and len(found) > 0 and all(
+                kind(item) == "table" and number(item[1], 1) and number(item[2], 0, 200) and isinstance(item[3], bool)
+                for item in found.values())
+            if fine: wanted.add(quest)
+            else: self.wrong.append(f"QuestItems[{quest}] has the wrong shape")
         dungeons, dungeon_quests = set(), set()
         for name, entries in table("DungeonQuests"):
             dungeons.add(name)
@@ -131,7 +139,7 @@ class Data:
             self.wrong.append(f"the QuestieDB version is {self.version!r}, not a number like 1.1.16")
             self.version = None
         self.counts = {"quests to pick up": set(self.givers), "turn-ins": turn_ins, "quest-starting items": items,
-                       "quests with enemies": enemies,
+                       "quests with enemies": enemies, "quests that want items": wanted,
                        "dungeons": dungeons, "dungeon quests": dungeon_quests, "maps with quests": self.maps}
 
 

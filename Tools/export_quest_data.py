@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent))
 from questiedb import QuestieDB, element  # noqa: E402
 from enemy_areas import quest_enemies  # noqa: E402
+from quest_items import quest_items  # noqa: E402
 from questie_blacklist import forever_hidden  # noqa: E402
 
 PRIEST = 16  # class bitmask bit for Priest
@@ -160,6 +161,9 @@ def main(source, out_dir, hidden=None):
                 row = "{" + ",".join(map(str, fields)) + ("," + extra if extra else "") + "}"
                 pickups.setdefault(map_id, {})[(quest_id, name, x, y)] = row
 
+    offered = {quest_id for rows_on_map in pickups.values() for quest_id, *_ in rows_on_map}
+    items = {quest_id: wanted for quest_id in offered if (wanted := quest_items(db, quest_id))}
+
     header = f"-- Generated from QuestieDB {db.version} Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.\n"
     out = Path(out_dir)
     previous_version, previous_quests = installed_data(out)
@@ -176,6 +180,11 @@ def main(source, out_dir, hidden=None):
         f.write("}\n-- Item ID = {quest it begins, required level}.\nns.QuestStartItems = {\n")
         for item_id, (quest_id, minimum) in sorted(start_items.items()):
             f.write(f"    [{item_id}] = {{{quest_id},{minimum}}},\n")
+        f.write("}\n-- Quest = {item to bring, how many (0: not known), whether it is only good for quests}, ...\n"
+                "ns.QuestItems = {\n")
+        for quest_id, wanted in sorted(items.items()):
+            rows = ",".join(f"{{{item},{number},{str(collectable).lower()}}}" for item, number, collectable in wanted)
+            f.write(f"    [{quest_id}] = {{{rows}}},\n")
         f.write("}\n")
     with (out / "DungeonQuestData.lua").open("w", encoding="utf-8", newline="\n") as f:
         f.write(header + "local _, ns = ...\nns.DungeonQuests = {\n")
@@ -201,9 +210,8 @@ def main(source, out_dir, hidden=None):
             f.write(f"    [{quest_id}] = {{{','.join(parts)}}},\n")
         f.write("}\n")
     rows = sum(len(v) for v in pickups.values())
-    quests = {quest_id for rows_on_map in pickups.values() for quest_id, *_ in rows_on_map}
-    added = len(quests - previous_quests) if previous_quests else 0
-    removed = len(previous_quests - quests) if previous_quests else 0
+    added = len(offered - previous_quests) if previous_quests else 0
+    removed = len(previous_quests - offered) if previous_quests else 0
     # Read by the add-on to announce a data update once in chat.
     with (out / "QuestPickupData.lua").open("a", encoding="utf-8", newline="\n") as f:
         today = lua_string(date.today().isoformat())
@@ -213,6 +221,7 @@ def main(source, out_dir, hidden=None):
           f"{counts['unverifiable']} with unverifiable requirements, {counts['hidden']} not offered on Forever")
     print(f"Wrote {rows} pickup rows on {len(pickups)} maps, {len(turn_ins)} turn-ins, "
           f"{sum(len(v) for v in dungeons.values())} dungeon quests, {len(start_items)} quest-starting items, "
+          f"{len(items)} quests that want items, "
           f"{len(enemies)} quests with enemies to {out}")
     if previous_quests:
         print(f"Compared with the previous data (QuestieDB {previous_version}): {added} new quests, {removed} removed")
