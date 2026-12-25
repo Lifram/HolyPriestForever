@@ -249,6 +249,12 @@ function bagQuests.Ready()
     return ready
 end
 
+-- Whether you already have every item a quest on offer asks for.
+function bagQuests.Has(questID)
+    for _, ready in ipairs(bagQuests.Ready()) do if ready.quest.id == questID then return true end end
+    return false
+end
+
 -- One chat line when something you just got matters. What was already in your bags when you
 -- logged in is left to the launcher.
 local told

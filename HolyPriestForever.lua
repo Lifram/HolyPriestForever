@@ -2040,7 +2040,9 @@ do
         local tag = readOffer(questLog.GetQuestTagInfo, id)
         -- Same meaning as the journal: mint can be done now, amber should wait, muted is low value.
         local label, shade
-        if public(offer.isTrivial) == true or readOffer(questLog.IsQuestTrivial, id) == true
+        if ns.BagQuests.Has(id) then  -- its level does not matter: you only hand them over
+            label, shade = "You have the items: take it", colors.mint
+        elseif public(offer.isTrivial) == true or readOffer(questLog.IsQuestTrivial, id) == true
             or type(questLevel) == "number" and questLevel > 0 and questLevel < level - 5 then
             label, shade = "Low priority for XP", colors.muted
         elseif tag and (groupTags[public(tag.tagID)] or public(tag.isElite) == true) then
