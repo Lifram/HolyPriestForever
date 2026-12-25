@@ -22,6 +22,8 @@ The guide picks your next stop and an arrow shows the way: a quest to hand in, a
 
 - The arrow and the dotted line on the map follow the main roads and trails, and the number is the distance along that way. Where a straight line is as good, or no road is known, they point straight there. Tunnels are named as you get near.
 - Navigate on any quest takes you there instead. The guide is paused until you arrive, and then continues. Picking a quest in WoW's own objective list does the same.
+- Under the arrow and on the map you see the level of the enemies a quest wants. Where they are too strong for you, the guide looks for an easier area for the same quest.
+- When you die, the arrow and the dots turn grey and lead back to your body. Then the guide continues.
 - Shift-drag moves the arrow. Shift-right-click skips the stop, or returns to the guide from a stop you picked.
 - Right-click the priest icon beside the minimap, or type /holy guide, to turn the guide on or off. The Guide switch on the Route tab does the same.
 
@@ -36,7 +38,7 @@ Left-click the priest icon, or type /holy (or /holypriest).
 
 - Overview: your XP and what to do next.
 - Route: the next stops, with Navigate, Skip and Undo. Restore brings skipped stops back.
-- Quests: your quest log, hand-ins first. The search box finds any quest by name and shows who gives it.
+- Quests: your quest log, hand-ins first. Quests you already have every item for lead the page. The search box finds any quest by name and shows who gives it.
 - Prep: drinks, gear, wand, talents, professions and the next trainer visit. Set your playstyle here. Find trainer marks a Fishing, Cooking or First Aid trainer. The dungeon checklist lists the quests to pick up or hand in for each early dungeon.
 - Rumors: local secrets you have come across, with a hint when you ask for one.
 - Session: XP, quests handed in and pace since you logged in, and the cast order of your last fight.
@@ -51,9 +53,11 @@ Commands:
 
 NOTICES
 
-An amber light on the priest icon means there is something to read: a talent to pick, a trainer close by, an item in your bags that begins a quest, or a rumor. Hover for details, and Shift-left-click to open it. Notices wait until combat ends.
+An amber light on the priest icon means there is something to read: a talent to pick, a trainer close by, an item in your bags that matters for a quest, or a rumor. Hover for details, and Shift-left-click to act on it. Notices wait until combat ends.
 
-When a quest giver offers quests, a small panel rates each one for your level: Good level fit, Save for later, Save for a group, Low priority for XP, or Level unconfirmed.
+The add-on knows the items that begin a quest and the ones a quest will ask you for. When you have everything a quest wants, Shift-left-click the icon to be guided to its giver. The item's tooltip names the quest, and you get a warning when you are about to delete it.
+
+When a quest giver offers quests, a small panel rates each one for your level: You have the items: take it, Good level fit, Save for later, Save for a group, Low priority for XP, or Level unconfirmed.
 
 
 GOOD TO KNOW
