@@ -54,7 +54,7 @@ local function pickupRequirements(data, isComplete)
             if active(id) or isComplete(id) == true then return false end
         end
         if extra.b and (active(extra.b) or isComplete(extra.b) == true) then return false end
-        if extra.p and not active(extra.p) then return false end
+        if extra.p and extra.p ~= data.parent and not active(extra.p) then return false end
         if extra.u and isComplete(extra.u) == true then return false end
         if extra.w and not (active(extra.w) or isComplete(extra.w) == true) then return false end
         if extra.d and active(extra.d) then return false end
@@ -89,6 +89,34 @@ local function pickupRequirements(data, isComplete)
                 and isComplete(nextQuest) == false)
             and extraRequirements(extra)
     end
+end
+
+local rowOf  -- one row of QuestPickups by quest ID
+local function pickupRow(id)
+    if not rowOf then
+        rowOf = {}
+        for _, rows in pairs(ns.QuestPickups or {}) do
+            for _, row in ipairs(rows) do rowOf[row[1]] = row end
+        end
+    end
+    return rowOf[id]
+end
+
+-- Whether you can take a quest (a row of QuestPickups): "ready", "wait" when only your level is
+-- too low (and the level it takes), or nil. maxAbove is how many levels the quest may be above yours. A quest you only get
+-- during another one (the chapters of The Green Hills of Stranglethorn) counts if you can take that.
+function ns.PickupState(row, level, faction, maxAbove, nested)
+    local id, min, parent = row[1], row[4], row[14] and row[14].p
+    local function isComplete(quest) return read(C_QuestLog.IsQuestFlaggedCompleted, quest) end
+    if isComplete(id) ~= false or read(C_QuestLog.IsOnQuest, id) ~= false then return end
+    local from = math.max(level, min)
+    if parent and read(C_QuestLog.IsOnQuest, parent) ~= true then
+        local above = not nested and pickupRow(parent)
+        if not (above and ns.PickupState(above, level, faction, maxAbove, true)) then return end
+        from = math.max(from, above[4])
+    end
+    if not pickupRequirements({ level = from, faction = faction, parent = parent }, isComplete)(row, maxAbove) then return end
+    return from == level and "ready" or "wait", from
 end
 
 local function findPickup(data)
