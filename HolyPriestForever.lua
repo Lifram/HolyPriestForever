@@ -1711,6 +1711,15 @@ function routeUI.searchCards(data)
     return cards
 end
 
+-- Quests you have every item for lead the Quests tab: they only need a walk.
+function routeUI.withBagQuests(cards)
+    for index, ready in ipairs(ns.BagQuests.Ready()) do
+        if index > 3 then break end
+        table.insert(cards, index, card("Items in your bags", ready.quest.title, ready.detail, "mint", ready.quest))
+    end
+    return cards
+end
+
 -- Open the Quests tab on a search. One quest you can pick up now: start guiding to it too.
 function ns.OpenQuestSearch(query)
     selected = "Quests"
@@ -1825,7 +1834,7 @@ refresh = function(turnedInID)
     xpFill:SetWidth(math.max(1, 452 * (data.xp or 0)))
     xpFill:SetShown(data.xp ~= nil and data.xp > 0)
     if selected == "Quests" then
-        renderCards(routeUI.searchCards(data) or questCards(data.quests), worldMarkers)
+        renderCards(routeUI.searchCards(data) or routeUI.withBagQuests(questCards(data.quests)), worldMarkers)
     elseif selected == "Route" then
         renderCards(routeUI.withYourPick(routeCards(data, route)), worldMarkers)
     elseif selected == "Rumors" then
@@ -2408,6 +2417,7 @@ do
         elseif bagCue then
             setLauncherCue("bag", bagCue.title, bagCue.detail, bagCue.hint, function()
                 bagCue.action()
+                if bagCue.quest then navigate(bagCue.quest) end
                 refreshAmbient()
             end, bagCue.opensBags)
         elseif not blocked and nearby and mapID ~= dismissedMap

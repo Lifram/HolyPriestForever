@@ -147,6 +147,9 @@ local function wantedFor(itemID, found)
             if takes then
                 local entry = { questID = row[1], title = row[2], need = from, mapID = mapID,
                     giver = { name = row[5], zone = mapName(mapID) }, items = {}, missing = 0 }
+                -- The way to the giver, as the arrow and the journal take it.
+                entry.quest = { id = row[1], title = row[2], level = row[3], pickup = true, starter = row[5],
+                    location = { mapID = mapID, name = entry.giver.zone, x = row[7], y = row[8] } }
                 local all = true
                 for _, item in ipairs(ns.QuestItems[row[1]]) do
                     local have = counts and counts[item[1]] or 0
@@ -237,6 +240,15 @@ local function wantedDetail(entry)
     return table.concat(lines, "\n")
 end
 
+-- For the journal: the quests you have every item for, whether or not you dismissed the notice.
+function bagQuests.Ready()
+    local ready = {}
+    for _, entry in ipairs(bagQuests.Wanted()) do
+        if entry.state == "all" then ready[#ready + 1] = { quest = entry.quest, detail = wantedDetail(entry) } end
+    end
+    return ready
+end
+
 -- One chat line when something you just got matters. What was already in your bags when you
 -- logged in is left to the launcher.
 local told
@@ -298,7 +310,9 @@ function bagQuests.Cue()
         title = entry.state == "all" and "Ready for a quest" or entry.ready and "Quest item in your bags"
             or "Keep this quest item",
         detail = detail,
-        hint = entry.ready and "Shift-left-click to open your bags." or "Shift-left-click to dismiss.",
+        hint = entry.ready and "Shift-left-click to open your bags."
+            or entry.state == "all" and "Shift-left-click to be guided there." or "Shift-left-click to dismiss.",
+        quest = entry.state == "all" and entry.quest or nil,
         action = acknowledge,
         opensBags = entry.ready,
     }
