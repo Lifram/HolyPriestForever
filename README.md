@@ -8,11 +8,38 @@ An arrow takes you to your next stop along the roads: a quest to hand in, an obj
 
 ## What it does
 
-- **Guides you** from stop to stop, with a dotted route on the map
-- **Warns you** when a quest's enemies are too strong, and looks for an easier area
-- **Checks your bags** and tells you when a quest wants something you carry
-- **Rates quests** for your level when a quest giver offers them
-- **Suggests** talents, trainers and dungeon quests
+**Shows you the way**
+- Picks your next stop by distance, level and what is waiting there, and moves on as you finish quests
+- Leads you along roads and trails, with an arrow, a dotted line on the map and the distance on foot
+- Takes you to any quest you choose, then goes back to your route
+- Tells you why it chose a stop: hold Shift over the arrow
+- Leads you back to your body when you die
+
+**Picks quests that suit you**
+- Checks your level, race, class, professions, reputation and earlier quests
+- Shows how strong a quest's enemies are, and looks for an easier area when they are too much for you
+- Holds back group quests while you are solo
+- Rates each quest when a quest giver offers it: take it now, save it, or bring a group
+- Finds any quest by name, with who gives it and where
+
+**Watches your bags**
+- Spots items that begin a quest, and items a quest will ask you for
+- Takes you to the quest giver with one Shift-click once you have everything
+- Warns you before you delete one
+
+**Looks after your priest**
+- Suggests your next talent, and tells you when a trainer has new spells
+- Keeps an eye on drinks, repairs, bag space and your wand
+- Lists the quests to collect for each early dungeon and walks you from giver to giver
+- Gives short tips for healing the tank
+- Finds Fishing, Cooking and First Aid trainers
+
+**And a few extras**
+- XP per hour and the time to your next level
+- The order you cast your spells in during your last fight
+- Local secrets to discover, with a hint only when you ask
+
+Notices wait until combat ends, and the details stay in the journal until you want them.
 
 It works on its own: no other add-on needed.
 
