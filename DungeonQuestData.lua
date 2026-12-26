@@ -1,4 +1,4 @@
--- Generated from QuestieDB 1.1.16 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
+-- Generated from QuestieDB 1.1.17 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
 local _, ns = ...
 ns.DungeonQuests = {
     ["Alcaz Prison"] = {

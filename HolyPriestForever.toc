@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Holy Priest Planner
 ## Notes: Leveling, profession and quest guidance for WoW: Forever.
-## Version: 2.29.0
+## Version: 2.29.1
 ## X-License: GPL-3.0
 ## IconTexture: Interface\AddOns\HolyPriestForever\PriestIcon
 ## SavedVariablesPerCharacter: HolyPriestForeverStyle, HolyPriestForeverPinned, HolyPriestForeverWaypoint, HolyPriestForeverPinnedQuestID, HolyPriestForeverRumors, HolyPriestForeverLastBlockedAction, HolyPriestForeverReadTalent, HolyPriestForeverAutoTrack, HolyPriestForeverQuestDataSeen, HolyPriestForeverBagSeen
