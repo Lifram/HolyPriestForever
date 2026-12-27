@@ -115,7 +115,8 @@ end
 -- the add-on's map pin and the WoW quest tracking it set all follow ns.trip, and only
 -- ns.StartTrip and ns.EndTrip change it, so they cannot drift apart.
 --   ns.trip = { quest, key, auto (the guide chose it), queue (dungeon pickups),
---               tracked (the add-on set WoW's quest tracking), reached }
+--               tracked (the add-on set WoW's quest tracking), followed (WoW has this quest
+--               selected, whoever did it), reached }
 -- HolyPriestForeverWaypoint is the saved record of the add-on's pin: it outlives a
 -- reload, so a pin left from an earlier session can still be removed.
 function ns.TripKey(quest)
@@ -201,7 +202,7 @@ function ns.StartTrip(quest, options)
     if not options.forceMapPin and canTrack(quest) then
         local tracked, changed = trackQuest(quest, true)
         if tracked then
-            trip.tracked = changed == true
+            trip.tracked, trip.followed = changed == true, true
             if ns.pendingUntrack == quest.id then ns.pendingUntrack = nil end
             ns.RedrawMapLine()
             if not options.auto then
@@ -298,13 +299,29 @@ end
 -- tracking sets the arrow first, so it never lands here as a change.
 -- WoW also moves its tracking by itself around a hand-in, a new quest or a login. That is
 -- not your pick: keep the trip, and put the tracking back on it.
+-- Deselecting the quest of a trip you picked ends that trip.
 function ns.FollowTracker()
-    if InCombatLockdown and InCombatLockdown() or ns.IsDead() then return end
+    local byWoW = ns.questChangedAt and GetTime() - ns.questChangedAt < 1
+    if InCombatLockdown and InCombatLockdown() then
+        ns.trackerWaits = not byWoW  -- looked at again after combat
+        return
+    end
+    ns.trackerWaits = nil
+    if ns.IsDead() then return end
     local ok, id = pcall(trackedQuestID)
+    if not ok then return end
+    if type(id) ~= "number" or id <= 0 then id = nil end
     local trip = ns.trip
     local current = trip and trip.quest
-    if not ok or type(id) ~= "number" or (current and current.id == id) then return end
-    if ns.questChangedAt and GetTime() - ns.questChangedAt < 1 then
+    if id and current and current.id == id then return end
+    if not id then
+        -- Nothing selected. Only a trip you picked that WoW was showing can be deselected; the
+        -- guide's own stop stays, and so does a trip while you follow a map pin of your own.
+        if not trip or trip.auto or not trip.followed then return end
+        local other = C_SuperTrack.IsSuperTrackingAnything
+        if other and public(other()) == true then return end
+    end
+    if byWoW then
         if current and canTrack(current) and C_QuestLog and C_QuestLog.IsOnQuest
             and public(C_QuestLog.IsOnQuest(current.id)) == true then
             local tracked, changed = trackQuest(current, true)
@@ -312,6 +329,7 @@ function ns.FollowTracker()
         end
         return
     end
+    if not id then ns.SkipCurrent(); return end  -- the same as "Back to route" or "Stop"
     local data = ns.journal.snapshot(true, false)
     local quests = data and data.quests
     local chosen

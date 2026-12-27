@@ -2544,6 +2544,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         local found, handIn = pcall(questLocation, travel.id, {}, nil, true)
         if found and handIn then
             travel.ready, travel.location = true, handIn
+            ns.questChangedAt = GetTime()  -- a selection WoW moves now is not yours
             ns.ShowTravelArrow()
             ns.RedrawMapLine()
             questFeedback("Objectives done: heading to the hand-in for " .. travel.title .. ".")
@@ -2552,6 +2553,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         end
     end
     if event == "PLAYER_REGEN_ENABLED" and ns.pendingUntrack then ns.Untrack(ns.pendingUntrack) end
+    if event == "PLAYER_REGEN_ENABLED" and ns.trackerWaits then ns.FollowTracker() end
     if event and questEvents[event] then questCache = nil end
     ns.ObserveRotation(event, ...)
     if event and event:sub(1, 15) == "UNIT_SPELLCAST_" then return end
