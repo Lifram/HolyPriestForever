@@ -21,7 +21,7 @@ THE GUIDE
 The guide picks your next stop and an arrow shows the way: a quest to hand in, an objective, a quest giver nearby, or the next zone when yours has nothing left. It moves on by itself as you finish quests. Hover over the arrow with Shift held to see why it chose a stop.
 
 - The arrow and the dotted line on the map follow the main roads and trails, and the number is the distance along that way. Where a straight line is as good, or no road is known, they point straight there. Tunnels are named as you get near.
-- Navigate on any quest takes you there instead. The guide is paused until you arrive, and then continues. Picking a quest in WoW's own objective list does the same.
+- Navigate on any quest takes you there instead. The guide is paused until you arrive, and then continues. Picking a quest in WoW's own objective list does the same, and deselecting it there ends it.
 - Under the arrow and on the map you see the level of the enemies a quest wants. Where they are too strong for you, the guide looks for an easier area for the same quest.
 - When you die, the arrow and the dots turn grey and lead back to your body. Then the guide continues.
 - Shift-drag moves the arrow. Shift-right-click skips the stop, or returns to the guide from a stop you picked.
