@@ -1,4 +1,4 @@
--- Generated from QuestieDB 1.1.17 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
+-- Generated from QuestieDB 1.1.18 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
 local _, ns = ...
 ns.DungeonQuests = {
     ["Alcaz Prison"] = {
@@ -131,9 +131,6 @@ ns.DungeonQuests = {
         {92457, "Starving Arcane", true},
         {92458, "Heart of Disruption", true},
         {92489, "Power Overwhelming", true},
-        {96603, "Unstable Magic", true},
-        {96609, "A Taste of Home", true},
-        {96812, "Thicker Than Water", true},
         {96984, "Heart of Disruption", true},
         {96986, "The Grave Knight", true},
         {96987, "Opportunistic Education", true},
