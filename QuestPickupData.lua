@@ -1,4 +1,4 @@
--- Generated from QuestieDB 1.1.18 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
+-- Generated from QuestieDB 1.1.19 Forever by Tools/export_quest_data.py. See QuestieDB-LICENSE.txt.
 local _, ns = ...
 ns.QuestPickups = {
     [1411] = {
@@ -3378,7 +3378,6 @@ ns.QuestPickups = {
         {96529,"A Shaw Deal",59,54,"Johun \"Punchy\" Dillas","A",0.4391,0.3781,4294967373,{},{96494},0,0},
         {96558,"Soldier's Solace",60,56,"Veteran of the Third War","AH",0.275,0.509,0,{},{93567},0,0},
         {96559,"Supply Drop",57,54,"Fenwick Togglespring","A",0.2531,0.7587,4294967373,{},{92064},93383,0},
-        {96601,"CLUCK! CLUCK!",54,54,"Wild Chicken","AH",0.1441,0.4713,0,{},{},0,0},
         {96616,"Herbs for the Bruised and Weary",57,54,"Ortak Lomgok","H",0.1293,0.5285,8589934770,{},{},0,0},
         {96622,"A Rest Without Pain",57,54,"Ortak Lomgok","H",0.1293,0.5285,8589934770,{},{96616},0,0},
         {96666,"Burrow Bonding",57,54,"Elder Pinespeaker","AH",0.2177,0.7937,0,{},{},0,0},
@@ -9250,7 +9249,6 @@ ns.QuestItems = {
     [96381] = {{273883,0,true}},
     [96393] = {{274286,0,true}},
     [96403] = {{274289,8,true}},
-    [96601] = {{274958,0,true}},
     [96603] = {{274964,10,true}},
     [96609] = {{274966,10,true}},
     [96616] = {{274979,12,true}},
@@ -9382,4 +9380,4 @@ ns.QuestItems = {
     [99199] = {{14047,0,false}},
     [99257] = {{286647,1,true}},
 }
-ns.QuestDataInfo = { version = "1.1.18", updated = "2026-12-28", checked = "2026-12-28", added = 3, removed = 0 }
+ns.QuestDataInfo = { version = "1.1.19", updated = "2026-12-29", checked = "2026-12-29", added = 0, removed = 1 }
